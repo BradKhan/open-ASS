@@ -21,3 +21,47 @@ jobs:
         run: python3 -m compileall -q scripts tests
       - name: Verify
         run: python3 scripts/verify.py
+  upstream-okf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Checkout reviewed upstream OKF validator
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: open-knowledge-format/open-knowledge-format
+          ref: 527e81aff55992be21507e97004286789126f88c
+          path: .openass/upstream/okf
+          persist-credentials: false
+      - name: Install pinned validation dependency
+        run: python3 -m pip install --disable-pip-version-check PyYAML==6.0.3
+      - name: Official OKF validator accepts valid fixture and rejects duplicate keys
+        run: |
+          python3 - <<'PY'
+          import json, shutil, subprocess, sys, tempfile
+          from pathlib import Path
+          upstream = Path(".openass/upstream/okf")
+          revision = subprocess.check_output(["git", "-C", str(upstream), "rev-parse", "HEAD"], text=True).strip()
+          assert revision == "527e81aff55992be21507e97004286789126f88c", revision
+          validator = upstream / "skills/okf-generate/scripts/validate.py"
+          fixture = Path("tests/fixtures/okf-v03")
+          def validate(path):
+              return subprocess.run([sys.executable, str(validator), str(path), "--json", "--strict",
+                                     "--now", "2030-01-04T00:00:00Z"],
+                                    capture_output=True, text=True, timeout=30)
+          valid = validate(fixture)
+          assert valid.returncode == 0, (valid.stdout, valid.stderr)
+          report = json.loads(valid.stdout)
+          assert report["okf_version"] == "0.3" and report["errors"] == 0 and report["warnings"] == 0, report
+          with tempfile.TemporaryDirectory() as directory:
+              invalid = Path(directory) / "bundle"
+              shutil.copytree(fixture, invalid)
+              note = invalid / "current.md"
+              note.write_text(note.read_text().replace("type: Decision", "type: Decision\ntype: Duplicate", 1))
+              result = validate(invalid)
+              assert result.returncode == 1, (result.stdout, result.stderr)
+              assert any(x["code"] == "E007" for x in json.loads(result.stdout)["findings"]), result.stdout
+          print("Official pinned OKF validator: valid accepted; duplicate-key invalid rejected.")
+          PY
