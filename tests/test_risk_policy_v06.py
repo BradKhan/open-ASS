@@ -96,6 +96,30 @@ class PolicyTests(unittest.TestCase):
         self.assertFalse(pr_gate.trusted_dependabot(bot_event(),
             ["requirements.txt"], PATCH))
 
+    def test_bot_shape_rejects_mode_indentation_and_missing_identity(self):
+        good = [".github/workflows/quality.yml"]
+        for patch in (PATCH.replace("+        uses:", "+      uses:"),
+                      PATCH.replace("@@ -22", "old mode 100644\nnew mode 100755\n@@ -22"),
+                      PATCH.replace("quality.yml b/", "renamed.yml b/"),
+                      PATCH + "@@ -40 +40 @@\n",
+                      PATCH.replace("diff --git", "unexpected diff --git")):
+            with self.subTest(patch=patch):
+                self.assertFalse(pr_gate.trusted_dependabot(bot_event(), good, patch))
+        event = bot_event()
+        event["base"]["repo"] = {}
+        event["head"]["repo"] = {}
+        self.assertFalse(pr_gate.trusted_dependabot(event, good, PATCH))
+        with self.assertRaisesRegex(pr_gate.GateError, "security checks"):
+            pr_gate.check("Bot PR", good, initialized=True,
+                          automation="verified-dependabot-actions")
+
+    def test_all_paths_validated_before_classification(self):
+        with self.assertRaises(pr_gate.GateError):
+            pr_gate.required_risk(["AGENTS.md", "../escaped"])
+        for path in ("scripts/delegation.py", "scripts/supervisor.py",
+                     "contracts/delegation.v1.schema.json"):
+            self.assertEqual(pr_gate.required_risk([path]), "critical")
+
     def test_critical_human_still_needs_security_review(self):
         with self.assertRaisesRegex(pr_gate.GateError, "Security review"):
             pr_gate.check("Issue: #47\nRisk: critical\nVerification: CI",
