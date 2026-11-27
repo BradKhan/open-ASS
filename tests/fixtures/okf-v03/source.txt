@@ -1,0 +1,2 @@
+Synthetic original: 80 on 2030-01-01.
+Synthetic correction: 120 on 2030-01-03.
