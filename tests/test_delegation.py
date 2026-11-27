@@ -42,7 +42,9 @@ class DelegationContractTests(unittest.TestCase):
         self.assertEqual(result["status"], "planned")
         self.assertEqual(result["parent"], "parent-001")
         self.assertEqual(result["task"], "child-001")
-        self.assertTrue(result["supervised_run_available"])
+        self.assertTrue(result["supervisor_role_compatible"])
+        self.assertFalse(result["supervised_run_available"])
+        self.assertFalse(result["scope_enforced"])
         self.assertEqual(result["context_refs"], 1)
         self.assertEqual(result["icm_stage"], "implement")
 
@@ -106,7 +108,7 @@ class DelegationContractTests(unittest.TestCase):
                 self.assertEqual(lifecycle.show(db, "child-001")["state"], "ready")
                 self.assertEqual(lifecycle.show(db, "child-001")["spent"], 0)
 
-    def test_dispatch_requires_consent_then_uses_existing_supervisor(self):
+    def test_dispatch_requires_consent_but_cannot_bypass_enforcement(self):
         d = fixture()
         d["child"]["context"] = []
         calls = []
@@ -121,23 +123,21 @@ class DelegationContractTests(unittest.TestCase):
                     delegation.dispatch(d, db, "worker", execute=True,
                                         executor=fake_executor)
                 self.assertEqual(calls, [])
-                result = delegation.dispatch(d, db, "worker", execute=True,
-                         ack_unmetered=True, executor=fake_executor)
-                self.assertEqual(len(calls), 1)
-                self.assertEqual(calls[0][0][1:5], ("child-001", "codex", "engineer", "worker"))
-                self.assertEqual(calls[0][1]["reserve_cents"], 50)
-                self.assertEqual(calls[0][1]["timeout"], 60)
-                self.assertFalse(result["accepted"])
-                self.assertFalse(result["scope_enforced"])
+                with self.assertRaisesRegex(delegation.DelegationError, "scope enforcement"):
+                    delegation.dispatch(d, db, "worker", execute=True,
+                                        ack_unmetered=True, executor=fake_executor)
+                self.assertEqual(calls, [])
+                self.assertEqual(lifecycle.show(db, "child-001")["state"], "ready")
+                self.assertEqual(lifecycle.show(db, "child-001")["spent"], 0)
 
-    def test_unverified_or_changed_context_never_reaches_executor(self):
+    def test_context_and_declared_grant_never_reach_executor_without_enforcement(self):
         d = fixture()
         with tempfile.TemporaryDirectory() as folder:
             with lifecycle.connect(Path(folder) / "task.sqlite") as db:
                 lifecycle.create(db, "child-001", 48, d["child"]["criteria"], 100)
                 lifecycle.transition(db, "child-001", "ready", "owner", 0)
                 called = []
-                with self.assertRaisesRegex(delegation.DelegationError, "context"):
+                with self.assertRaisesRegex(delegation.DelegationError, "scope enforcement"):
                     delegation.dispatch(d, db, "worker", execute=True,
                             ack_unmetered=True,
                             executor=lambda *args, **kwargs: called.append(1))
