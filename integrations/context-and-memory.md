@@ -46,3 +46,20 @@ The living implementation reference is [Mindport's interoperability contract](ht
 - Skills are not packages: installing a skill file does not automatically install its runtime or validate performance.
 
 When a component becomes verified in a real project, record the exact version, minimal usage, measured advantage over baseline, dependencies, failure mode and security boundary. Promote only after independent review.
+
+## Cross-stack boundary and conformance (review candidate, 2026-11-27)
+
+| Component | Responsibility | Not its responsibility |
+| --- | --- | --- |
+| Open ASS / ICM | Explicit project stages, scoped context selection, verification, reusable skills and task delegation | Canonical personal memory, granting identity or privileges |
+| Mindport | User-controlled import, selection, inspectable export and repository discovery | Authorization issuer, authoritative event history |
+| Memory Fabric / Personal Intelligence | Canonical records, source occurrences, revision/derivation links, correction, retention and governed reads | Runtime-specific prompt format |
+| Runtime adapters (Hermes, Codex, others) | Consume authorized context, execute bounded tasks, emit receipts | Independently grant authority or redefine source identity |
+| Venture Method | Venture and product decision workflow | Separate competing memory store |
+| Deployment bindings | Principal, workspace, policy, storage and provider configuration | Embedded credentials or customer data in reusable distributions |
+
+Use one canonical compiler contract shared with the fabric, with adapters for each runtime. Mindport v1 text packs are legacy interchange, not authorization or lossless governed-memory export. The proposed PIS event key is workspace/locator-scoped; do not equate it with a global identity, a content hash, or a browser display ID. Maintain stable occurrence IDs, immutable source/revision references, explicit correction relationships and loss reports. Unsupported required fields must reject the transfer, never be silently discarded.
+
+Upstream standards: [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format) v0.3 (verify exact upstream release and validator before pinning; retain v0.2 fixtures), [Agent Skills](https://agentskills.io/specification) for instructions and resources, [MCP](https://modelcontextprotocol.io/specification) for tool/resource exposure, [A2A](https://a2a-protocol.org/) for inter-agent messaging, and [ACP](https://agentclientprotocol.com/) for editor/agent interaction. These are separate capabilities. None substitutes for host-side authorization, canonical storage, or execution isolation. Do not install optional services solely to satisfy the registry.
+
+Before declaring compatibility, record exact component commits, format versions, supported and unsupported capabilities, provider configuration (without secrets), authority boundary, fixture hashes, test command and result. Exercise authorized and denied resolve/search/query/export paths, correction/retraction, deterministic replay, malformed and unknown schemas, provider-offline export, and authorized cross-runtime transfer. A fresh second installation using synthetic data must work without the originating user's repository, accounts, home path, or secrets. Test CLI and browser independently; existing IDs are not proven equivalent. Keep independent review and production rollout separate from component CI. See the project-specific fabric conformance matrix for deployment evidence; absence of evidence means unverified.
