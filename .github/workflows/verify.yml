@@ -65,3 +65,24 @@ jobs:
               assert any(x["code"] == "E007" for x in json.loads(result.stdout)["findings"]), result.stdout
           print("Official pinned OKF validator: valid accepted; duplicate-key invalid rejected.")
           PY
+      - name: Checkout pinned public Knowledge Compiler
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: GoogleCloudPlatform/knowledge-compiler
+          ref: eb5d6eaef66e5dff1233063340bae8f2bea15891
+          path: .openass/upstream/kc
+          persist-credentials: false
+      - name: Verify upstream revision and native compatibility tests
+        working-directory: .openass/upstream/kc
+        run: |
+          test "$(git rev-parse HEAD)" = "eb5d6eaef66e5dff1233063340bae8f2bea15891"
+          python3 -m unittest -v \
+            tests.test_v1_release_gates.TestV1ReleaseGates.test_gate1_offline_plane1_socket_blocked \
+            tests.test_vault_correct.TestVaultCorrectSuite.test_full_correction_sweep_execution \
+            tests.test_vault_correct.TestVaultCorrectSuite.test_dry_run_leaves_files_untouched \
+            tests.test_vault_query_bm25.TestVaultQueryBM25.test_multifield_bm25_weights_and_small_vault_positive_idf \
+            tests.test_vault_query_bm25.TestVaultQueryBM25.test_raw_exclusion_by_default_and_untrusted_snippet_fence_breakout \
+            tests.test_vault_query_bm25.TestVaultQueryBM25.test_symlink_and_ignored_path_parts_skipped \
+            tests.test_okf_conformance.TestOKFConformanceAndYAMLParity.test_okf_v03_conformance_and_backward_compat
+      - name: Cross-check public starter vault with official OKF validator
+        run: python3 .openass/upstream/okf/skills/okf-generate/scripts/validate.py .openass/upstream/kc/examples/starter-vault --strict --json --now 2026-11-27T00:00:00Z
