@@ -6,7 +6,6 @@ existing lifecycle task, explicit execution consent and independent CI remain
 authoritative. No new scheduler or model gateway is introduced here.
 """
 import argparse
-import hashlib
 import json
 import re
 import shutil
@@ -14,10 +13,9 @@ import sys
 from pathlib import Path, PurePosixPath
 
 try:
-    from scripts import agents, context, harness, lifecycle, supervisor
+    from scripts import agents, harness, lifecycle, supervisor
 except ModuleNotFoundError:
     import agents
-    import context
     import harness
     import lifecycle
     import supervisor
@@ -75,7 +73,9 @@ def capabilities():
     return [
         {"harness": name, "executable": shutil.which(binary),
          "request_modes": ["read-only", "workspace-write"],
-         "durable_supervisor_modes": ["workspace-write"],
+         "durable_supervisor_modes": [],
+         "supervisor_role_compatible_modes": ["workspace-write"],
+         "execution_status": "blocked-pending-authenticated-scope-enforcement",
          "continuation": "not-implemented",
          "trust": "native host controls; runtime version not tested here"}
         for name, binary in sorted(harness.HARNESSES.items())
@@ -157,52 +157,34 @@ def plan(data, snapshot=None):
             "budget_cents": c["budget_cents"], "timeout_seconds": c["timeout_seconds"],
             "scope": c["scopes"], "context_refs": len(c["context"]),
             "icm_stage": stage,
-            "supervised_run_available": c["permission"] == "workspace-write"
+            "supervisor_role_compatible": c["permission"] == "workspace-write"
                                       and agents.load()["roles"][c["role"]]["mode"] == "write-branch",
-            "note": "Planning is not permission. Context hashes are claims until independently verified."}
+            "supervised_run_available": False,
+            "scope_enforced": False,
+            "execution_blockers": ["authenticated-parent-grant", "effective-read-write-scope",
+                                   "destination-policy", "shared-parent-budget"],
+            "note": "Plan only. Context hashes and parent grants are claims, not authorization."}
 
 
 def dispatch(data, db, actor, *, execute=False, ack_unmetered=False,
              backend="local", container_image=None, executor=supervisor.run):
-    """Use the existing stateful supervisor; never launch a separate executor."""
+    """Plan against the existing durable task; deny execution until enforcement exists."""
     request = validate(data)
     child = request["child"]
     snapshot = lifecycle.show(db, child["task_id"])
     result = plan(request, snapshot)
     if not execute:
         return result
-    if not result["supervised_run_available"]:
+    if not result["supervisor_role_compatible"]:
         raise DelegationError("durable read-only/reviewer delegation not implemented")
     if not ack_unmetered:
         raise DelegationError("explicit unmetered runtime consent required")
-    for item in child["context"]:
-        try:
-            source = context.confined_file(ROOT, item["path"])
-            actual = hashlib.sha256(source.read_bytes()).hexdigest()
-        except (OSError, ValueError) as exc:
-            raise DelegationError("context source cannot be independently verified") from exc
-        if actual != item["sha256"]:
-            raise DelegationError("context source hash changed or was misreported")
-    # ICM supplies the canonical orientation, stage contract and approved refs.
-    # Working paths extend that exact stage, never replace its authority.
-    stage = agents.load()["roles"][child["role"]]["stage"]
-    context.plan(stage, [row["path"] for row in child["context"]], ROOT)
-    if backend not in ("local", "container"):
-        raise DelegationError("unknown execution backend")
-    # The existing supervisor enforces clean nondefault branches, actual
-    # lifecycle transitions, leases and bounded process capture.
-    # Scope paths in this contract are advisory until a host sandbox/verified
-    # write-set adapter can enforce them. Do not represent them as authority.
-    outcome = executor(db, child["task_id"], child["harness"], child["role"], actor,
-                       root=ROOT, timeout=child["timeout_seconds"],
-                       reserve_cents=child["budget_cents"],
-                       execute=True, ack_unmetered=True,
-                       backend=backend, container_image=container_image,
-                       working_paths=tuple(row["path"] for row in child["context"]))
-    return {"delegation_id": request["id"], "parent": request["parent"]["id"],
-            "task": child["task_id"], "execution": outcome,
-            "accepted": False, "scope_enforced": False,
-            "note": "Execution is not acceptance. Scope must be enforced by host sandbox and reviewed independently."}
+    # Fail closed: the current supervisor has no verified per-child
+    # read/write or destination policy, and the parent grant is not authenticated.
+    # A ready task, a caller-provided contract and consent cannot supply those
+    # guarantees. Keep the adapter planning-only until a real enforcement
+    # adapter and adversarial tests exist. No executor or model call is made.
+    raise DelegationError("execution blocked: authenticated grant and effective scope enforcement not implemented")
 
 
 def read_contract(path):
