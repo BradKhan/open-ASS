@@ -1,6 +1,6 @@
 # Open ASS delegation architecture, v1
 
-Status: **experimental adapter and contract**, not an autonomous multiagent platform. Decision record for [#48](https://github.com/BradKhan/open-ASS/issues/48). Based on the existing [supervisor](../scripts/supervisor.py), [dispatcher](../scripts/dispatch.py), [lifecycle](../scripts/lifecycle.py), and [harness adapter](../scripts/harness.py).
+Status: **planning-only experimental adapter and contract**. Delegated execution fails closed until authenticated grant, effective scoped reads/writes, destination checks and shared budget enforcement are implemented. Not an autonomous multiagent platform. Decision record for [#48](https://github.com/BradKhan/open-ASS/issues/48). Based on the existing [supervisor](../scripts/supervisor.py), [dispatcher](../scripts/dispatch.py), [lifecycle](../scripts/lifecycle.py), and [harness adapter](../scripts/harness.py).
 
 ## Design decision
 
@@ -64,7 +64,7 @@ python3 scripts/openass.py delegate providers
 python3 scripts/openass.py delegate plan delegation.json
 python3 scripts/openass.py delegate plan delegation.json --db /absolute/path/to/tasks.sqlite
 python3 scripts/openass.py delegate run delegation.json --db /absolute/path/to/tasks.sqlite --actor worker
-# Real execution is opt-in, uses the *existing* supervisor:
+# Execution is currently blocked even when explicitly requested:
 python3 scripts/openass.py delegate run delegation.json --db /absolute/path/to/tasks.sqlite \
   --actor worker --execute --ack-unmetered --backend container \
   --container-image example/image@sha256:ACTUAL_VERIFIED_DIGEST
@@ -79,7 +79,7 @@ The child task must already exist in the lifecycle database, be `ready`, and hav
 - Parent `read-only` cannot produce a child `workspace-write` request.
 - Allowed provider, relative scopes, depth, maximum timeout and allocation must be subsets of the parent declaration.
 - Unknown fields, shell arguments, absolute/traversing paths, invalid digests and unsupported providers fail closed.
-- Context references are independently re-hashed immediately before an opted-in launch. Verified files are passed into the existing ICM stage bundle with the role-appropriate stage instructions. This is not a guarantee that the model read or correctly interpreted every source.
+- Before any future execution, context references must be independently re-hashed and authorized for the child recipient. Planning does not read those files or establish authority. Execution is blocked in this revision.
 - **Scopes are validated but not yet enforced at the filesystem or network layer.** An operating-system sandbox is required for that guarantee. This includes the case where an underlying provider has native write access beyond its advertised workspace.
 - Containers are optional. The existing container backend requires a digest-pinned image and disallows network, with bounded resources.
 - No approval, merge, deployment, external tool installation, account linking, provider authentication or automatic follow-up is performed by the delegation adapter.
@@ -87,7 +87,7 @@ The child task must already exist in the lifecycle database, be `ready`, and hav
 
 ## OKF and ICM integration
 
-- **ICM** is already the canonical context router (`context/routes.json` and `scripts/context.py`). A delegated role maps to its existing ICM stage. At actual execution, requested context references are hashed and supplied as working files to the stage's bounded context bundle.
+- **ICM** is already the canonical context router (`context/routes.json` and `scripts/context.py`). A delegated role maps to its existing ICM stage. Future execution must verify hashes and bind scope before constructing a bounded ICM bundle. No delegated execution is enabled here.
 - **OKF v0.2** is an optional, human-readable knowledge source, not another mandatory memory database. Run `python3 scripts/openass.py okf inspect path/to/bundle` to inspect documents, their real SHA-256 hashes, and available provenance metadata. Add an explicit `project_context_path` and `sha256` from a project-local bundle to the child context in the delegation contract.
 - Bundle inspection requires only `PyYAML==6.0.3`, installed explicitly using `pip install -r requirements-okf.txt`; the ordinary Open ASS CLI keeps its existing minimal runtime dependencies. Development CI installs the same pin for tests.
 - The OKF reader performs **bounded structural checks**, not complete certification of every v0.2 semantic rule. It does not execute attesters, infer verified trust, fetch external sources, or import any knowledge automatically.
@@ -111,11 +111,11 @@ References: [Anthropic multiagent patterns](https://platform.claude.com/docs/en/
 
 1. Versioned schema readable without a particular model SDK.
 2. Role, provider, scope, budget, timeout, and depth decisions are deterministic.
-3. Explicit initial user action for every real execution, with no model usage on dry run.
+3. No model usage on dry run; explicit consent alone cannot enable execution in the absence of enforcement.
 4. Existing lifecycle is the only source of task state; no duplicate queue/database.
 5. Unknown capabilities cannot be silently substituted with another agent.
 6. Every result remains `accepted: false` until separately reviewed and verified.
-7. Regression tests explicitly document currently unenforced claims.
+7. Regression tests require denied execution and unchanged task state even with explicit consent; no executor invocation.
 
 ## Next work on #48
 
