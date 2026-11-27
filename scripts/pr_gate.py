@@ -20,7 +20,9 @@ SENSITIVE = (".github/workflows/", ".github/CODEOWNERS", "config/", ".mcp.json",
              "scripts/pr_gate.py", "scripts/attest.py", "scripts/hermes_hook.py",
              "scripts/security_baseline.py", "scripts/verify.py",
              "scripts/skills.py", "scripts/mcp_server.py", "scripts/hook_gate.py",
-             "scripts/agents.py", "scripts/context.py")
+             "scripts/agents.py", "scripts/context.py", "scripts/delegation.py",
+             "scripts/supervisor.py", "scripts/harness.py", "scripts/lifecycle.py",
+             "scripts/dispatch.py", "contracts/delegation.")
 CODE = ("scripts/", "tests/", ".agents/", "contracts/", "context/", "integrations/",
         "src/", "app/", "server/", "worker/", "lib/", "packages/", "cmd/", "internal/",
         "api/", "web/", "frontend/", "backend/", "bin/", "crates/", "pkg/", "services/")
@@ -33,7 +35,7 @@ MANIFESTS = {"package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock",
              "Gemfile.lock", "pom.xml", "build.gradle", "Dockerfile",
              "docker-compose.yml", "Makefile", "justfile"}
 DEPENDABOT_PIN = re.compile(
-    r"^\s*uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@([a-f0-9]{40})"
+    r"^([ ]*)uses:[ ]*([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@([a-f0-9]{40})"
     r"\s+#\s*v[0-9][0-9A-Za-z.+-]*\s*$"
 )
 RISK = re.compile(r"(?im)^\s*Risk(?: class)?\s*:\s*(fast|standard|critical)\s*$")
@@ -49,8 +51,10 @@ def required_risk(paths):
         raise GateError("cannot determine PR changes")
     minimum = "fast"
     for path in paths:
-        if not isinstance(path, str) or not path or path.startswith("/") or ".." in path.split("/"):
+        if (not isinstance(path, str) or not path or path.startswith("/")
+                or "\\" in path or any(part in ("", ".", "..") for part in path.split("/"))):
             raise GateError("unsafe PR path")
+    for path in paths:
         if path.startswith(SENSITIVE) or re.search(r"(^|/)(auth|payment|permissions|secrets|credentials)(/|[._-])", path, re.I):
             return "critical"
         basename = path.rsplit("/", 1)[-1]
@@ -74,26 +78,40 @@ def trusted_dependabot(pull, changed, diff_text):
         return False
     user = pull.get("user") or {}
     head, base = pull.get("head") or {}, pull.get("base") or {}
+    head_repo = (head.get("repo") or {}).get("full_name")
+    base_repo = (base.get("repo") or {}).get("full_name")
     if (user.get("login") != "dependabot[bot]" or user.get("type") != "Bot"
         or not str(head.get("ref", "")).startswith("dependabot/github_actions/")
-        or (head.get("repo") or {}).get("full_name") !=
-           (base.get("repo") or {}).get("full_name")):
+        or not isinstance(head_repo, str)
+        or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", head_repo)
+        or head_repo != base_repo):
         return False
     if len(changed) != 1 or not re.fullmatch(r"\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml", changed[0]):
         return False
+    path = changed[0]
     removed, added = [], []
+    headers = hunks = 0
     for line in diff_text.splitlines():
-        if line.startswith(("---", "+++")) or line.startswith(("diff --git", "@@", "index ")):
+        if line == f"diff --git a/{path} b/{path}":
+            headers += 1
+        elif line in (f"--- a/{path}", f"+++ b/{path}"):
             continue
-        if line.startswith("-"):
+        elif re.fullmatch(r"index [a-f0-9]+\.\.[a-f0-9]+ 100644", line):
+            continue
+        elif re.match(r"^@@ -[0-9]+(?:,1)? \+[0-9]+(?:,1)? @@(?: |$)", line):
+            hunks += 1
+        elif line.startswith("-") and not line.startswith("---"):
             removed.append(line[1:])
-        elif line.startswith("+"):
+        elif line.startswith("+") and not line.startswith("+++"):
             added.append(line[1:])
-    if len(removed) != 1 or len(added) != 1:
+        else:
+            # No rename, file mode, binary, extra hunk, or context changes.
+            return False
+    if headers != 1 or hunks != 1 or len(removed) != 1 or len(added) != 1:
         return False
     old, new = DEPENDABOT_PIN.fullmatch(removed[0]), DEPENDABOT_PIN.fullmatch(added[0])
     return bool(old and new and old.group(1) == new.group(1)
-                and old.group(2) != new.group(2))
+                and old.group(2) == new.group(2) and old.group(3) != new.group(3))
 
 
 def check(body, changed, initialized=False, security_command=None, automation=None):
@@ -103,6 +121,8 @@ def check(body, changed, initialized=False, security_command=None, automation=No
     if automation == "verified-dependabot-actions":
         if required != "critical":
             raise GateError("dependency automation cannot reduce risk classification")
+        if initialized and not security_command:
+            raise GateError("critical application PR requires configured application security checks")
         return {"issue": None, "declared": "critical", "minimum": required,
                 "paths": len(changed), "automation": automation,
                 "note": "Pinned dependency diff validated; no review, CI, or merge authority granted."}
@@ -128,7 +148,7 @@ def check(body, changed, initialized=False, security_command=None, automation=No
 def git_changes(base, head):
     if not all(isinstance(s, str) and re.fullmatch("[a-f0-9]{40}", s) for s in (base, head)):
         raise GateError("invalid PR Git revisions")
-    cmd = ["git", "diff", "--name-only", "-z", base + "..." + head]
+    cmd = ["git", "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--name-only", "-z", base + "..." + head]
     p = subprocess.run(cmd, cwd=ROOT, capture_output=True)
     if p.returncode:
         raise GateError("cannot determine PR changed files: " + p.stderr.decode(errors="replace")[:200])
@@ -148,7 +168,7 @@ def main():
         config = json.loads((ROOT / "config/project.json").read_text())
         settings = config.get("verification", {})
         diff = subprocess.run(
-            ["git", "diff", "--no-ext-diff", "--unified=0",
+            ["git", "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--unified=0",
              pull["base"]["sha"] + "..." + pull["head"]["sha"], "--", *changed],
             cwd=ROOT, capture_output=True, text=True, check=False)
         if diff.returncode:
