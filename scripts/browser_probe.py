@@ -5,7 +5,6 @@ This captures a supplied local HTML file or an already-running application URL.
 It never starts or executes the application itself.
 """
 import argparse
-import functools
 import http.server
 import hashlib
 import json
@@ -44,6 +43,10 @@ def png_dimensions(raw):
     if not raw.startswith(PNG) or len(raw) < 24:
         raise BrowserError("browser did not produce a valid PNG screenshot")
     return struct.unpack(">II", raw[16:24])
+
+
+def write_json(path, value):
+    Path(path).write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
 
 
 def _local_server(html):
@@ -261,8 +264,8 @@ def probe(source, axe, out, head_sha, viewports=DEFAULT_VIEWPORTS, task_id="manu
         "standard": "WCAG 2.2 AA axe-core tags"
     }
     browser_path, axe_path = out / "browser.json", out / "accessibility.json"
-    browser_path.write_text(json.dumps(browser_report, indent=2) + "\n", encoding="utf-8")
-    axe_path.write_text(json.dumps(accessibility_report, indent=2) + "\n", encoding="utf-8")
+    write_json(browser_path, browser_report)
+    write_json(axe_path, accessibility_report)
     artifacts = [
         {"kind": "browser", "path": browser_path.relative_to(ROOT).as_posix(),
          "sha256": hashlib.sha256(browser_path.read_bytes()).hexdigest()},
@@ -281,7 +284,7 @@ def probe(source, axe, out, head_sha, viewports=DEFAULT_VIEWPORTS, task_id="manu
         }
     }
     manifest_path = out / "manifest.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    write_json(manifest_path, manifest)
     return {"browser": browser_report, "accessibility": accessibility_report,
             "manifest": manifest_path.relative_to(ROOT).as_posix()}
 
