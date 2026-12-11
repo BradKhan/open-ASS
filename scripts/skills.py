@@ -290,6 +290,25 @@ def inspect_skill(content, skill_id):
     return True
 
 
+def source_map_matches(bundle, source_path, destination_path):
+    """Confirm an installed path is produced by an explicit pinned bundle mapping."""
+    for source in bundle.get("sources", []):
+        directory = source["directory"]
+        prefix = "" if directory == "." else directory.rstrip("/") + "/"
+        if not source_path.startswith(prefix):
+            continue
+        relative_source = source_path[len(prefix):]
+        if not relative_source:
+            continue
+        if not any(fnmatch.fnmatchcase(relative_source, pattern) for pattern in source["include"]):
+            continue
+        destination = source.get("destination", ".")
+        destination_prefix = "" if destination in ("", ".") else destination.rstrip("/") + "/"
+        if destination_prefix + relative_source == destination_path:
+            return True
+    return False
+
+
 def audit(root=ROOT):
     manifest = load(root)
     current = {rec["id"]: rec for rec in manifest["skills"]}
@@ -329,6 +348,11 @@ def audit(root=ROOT):
                 raise SkillError("installed Git blob provenance is invalid: " + folder.name)
             if any(x not in ("100644", "100755") for x in source_modes.values()):
                 raise SkillError("installed source mode provenance is invalid: " + folder.name)
+            if bundle is not None:
+                for local_path, upstream_path in source_files.items():
+                    check_path(upstream_path)
+                    if not source_map_matches(bundle, upstream_path, local_path):
+                        raise SkillError("installed source map drift: " + folder.name + "/" + local_path)
         else:
             # Legacy instruction-only installs remain auditable by local SHA-256,
             # but are not accepted as complete bundles for a newly pinned bundle.
