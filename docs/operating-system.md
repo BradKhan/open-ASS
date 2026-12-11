@@ -8,7 +8,9 @@ Open ASS provides a model- and harness-neutral engineering control plane in a Gi
 | Design workflow | python3 scripts/openass.py design plan | Research-first workflow and responsibility-based skill routing |
 | Design runtime | python3 scripts/openass.py design doctor | Reports exact Node/npm, Playwright/Chromium, axe, Impeccable, UI/UX Pro Max and Taste availability |
 | Design capture | python3 scripts/openass.py design capture --url http://localhost:3000 --task-id 42 | Five viewport screenshots, browser diagnostics and axe WCAG 2.2 AA report |
-| Design evidence | python3 scripts/openass.py design validate-evidence --evidence design/evidence/42.json --require-review | Hashes, screenshot dimensions, viewport coverage, overflow, broken images, serious/critical axe findings and visual review record |
+| Design evidence | python3 scripts/openass.py design task-digest --task design/tasks/42.json --issue 42
+python3 scripts/openass.py design validate-task --task design/tasks/42.json --issue 42 --require-approved
+python3 scripts/openass.py design validate-evidence --evidence design/evidence/42.json --require-review | Hashes, screenshot dimensions, viewport coverage, overflow, broken images, serious/critical axe findings and visual review record |
 | Context | python3 scripts/openass.py context plan implement --working examples/task.json | Selected in-repository paths and exact SHA-256 hashes |
 | Specialist handoffs | python3 scripts/openass.py agents plan designer | Role, stage, capabilities, installed skills and scoped context |
 | Skills | python3 scripts/openass.py skills install --profile design-research | Pinned, explicit source bundles; no installation-time execution |
@@ -21,8 +23,8 @@ Open ASS provides a model- and harness-neutral engineering control plane in a Gi
 
 1. Read AGENTS.md, the accepted issue, the project DESIGN.md, source-of-truth files, ADRs, and approved assets.
 2. Research real references and create a reference lock. Select one dominant direction rather than averaging unrelated styles.
-3. Create design/tasks/<issue>.json with source hashes, scope, constraints, references, acceptance criteria, and owner approval. The approval must be a GitHub issue comment containing APPROVE DESIGN TASK.
-4. Obtain approval before production UI implementation.
+3. Create and commit design/tasks/<issue>.json in draft state with source hashes, scope, constraints, references, and acceptance criteria. Run python3 scripts/openass.py design task-digest --task design/tasks/<issue>.json. The allowlisted owner must comment with the exact returned APPROVE DESIGN TASK <sha256> line on the canonical issue. Record the comment URL, author, timestamp, and digest in the task approval block.
+4. Do not alter digest-bound task content after approval. Validate the approved manifest before production UI implementation.
 5. Implement only the approved scope against the existing design system.
 6. Run critique, domain reviews, Taste, Playwright, and axe where available. Missing tools are recorded as not installed or not run.
 7. Capture at 320, 390, 768, 1024 and 1440 CSS pixels. Fix defects and recapture after the final visual change.
