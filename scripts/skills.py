@@ -171,7 +171,7 @@ def raw_url(record, path):
 
 
 def remote_files(record, fetch, cache):
-    """Resolve an explicit, pinned bundle into a bounded list of text files.
+    """Resolve an explicit, pinned bundle into a bounded list of non-executable text and media files.
 
     Upstream executable-mode files are installed as ordinary 0644 data. Nothing
     in this function or install() executes a downloaded file.
