@@ -198,7 +198,7 @@ def capture(args):
         "status": "captured-review-pending",
         "tested_sha": head,
         "manifest": manifest_path.relative_to(ROOT).as_posix(),
-        "artifact_count": verified["artifacts"],
+        "artifact_count": len(document["artifacts"]),
         "next": "Inspect all screenshots and reports, then record an independent review. Capture is not approval."
     }, indent=2))
     return 0
