@@ -206,8 +206,10 @@ def capture(args):
 
 def taste(args):
     lock = design_runtime.load_lock()
-    skill_dir = ROOT / ".agents" / "skills" / "design-taste-frontend"
-    gate = skill_dir / lock["taste"]["entrypoint"]
+    gate = design_runtime.repo_path(
+        ".agents/skills/" + lock["taste"]["skill"] + "/" + lock["taste"]["entrypoint"],
+        "Taste finish gate"
+    )
     node = design_runtime.node_executable(lock)
     python = design_runtime.venv_python(lock)
     if not gate.is_file() or not python.is_file():
@@ -263,7 +265,7 @@ def references(args):
                     payload = response.read(4_000_001)
                 if len(payload) > 4_000_000 or skills.blob_sha(payload) != item["git_blob"]:
                     raise DesignError("pinned reference failed Git blob verification: " + item["path"])
-                destination = cache / reference["id"] / item["path"]
+                destination = checked_path((cache / reference["id"] / item["path"]).relative_to(ROOT))
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_bytes(payload)
                 fetched.append(destination.relative_to(ROOT).as_posix())
@@ -276,7 +278,7 @@ def references(args):
     missing = []
     for reference in reference_lock["references"]:
         for item in reference["files"]:
-            path = cache / reference["id"] / item["path"]
+            path = checked_path((cache / reference["id"] / item["path"]).relative_to(ROOT))
             if not path.is_file() or skills.blob_sha(path.read_bytes()) != item["git_blob"]:
                 missing.append(item["path"])
     print(json.dumps({"status": "ready" if not missing else "missing", "missing": missing}, indent=2))
