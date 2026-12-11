@@ -6,128 +6,52 @@ import os
 import shutil
 import subprocess
 import sys
-import venv
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
-try:
-    from scripts import browser_probe, product_quality, skills, context
-except ModuleNotFoundError:
-    import browser_probe, product_quality, skills, context
-
 ROOT = Path(__file__).resolve().parents[1]
-LOCK = ROOT / "integrations/design-runtime.lock.json"
-DESIGN_SKILLS = (
-    "refero-design", "ui-ux-pro-max", "frontend-design", "design-taste-frontend",
-    "impeccable", "better-interface", "interface-review", "emil-design-eng",
-    "choreograph", "animation-performance", "review-animations", "animation-vocabulary",
-    "web-design-guidelines", "playwright-cli", "better-accessibility", "better-layout",
-    "better-typography", "better-colors", "better-ui", "better-writing", "better-motion"
-)
+sys.path.insert(0, str(ROOT / "scripts"))
+import design_runtime
+import product_quality
+import skills
 
 
-class DesignError(ValueError):
+class DesignError(RuntimeError):
     pass
 
 
-def runtime_lock():
-    try:
-        data = json.loads(LOCK.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise DesignError("design runtime lock is missing or invalid") from exc
-    if data.get("version") != 1:
-        raise DesignError("unsupported design runtime lock version")
-    return data
+DESIGN_PROFILES = (
+    "design-research", "design-build", "design-critique",
+    "design-domain-review", "design-motion", "design-qa",
+)
 
 
-def run(argv, cwd=ROOT, env=None, capture=False):
-    return subprocess.run(argv, cwd=cwd, env=env, text=True,
-                          stdout=subprocess.PIPE if capture else None,
-                          stderr=subprocess.PIPE if capture else None,
-                          check=False, timeout=1800)
+def read_json(path):
+    path = Path(path)
+    if not path.is_absolute():
+        path = ROOT / path
+    resolved = path.resolve()
+    if not resolved.is_relative_to(ROOT.resolve()) or path.is_symlink() or not resolved.is_file():
+        raise DesignError("file is missing, symlinked or outside the repository: " + str(path))
+    return json.loads(resolved.read_text(encoding="utf-8"))
 
 
-def venv_python(lock=None):
-    lock = lock or runtime_lock()
-    path = ROOT / lock["python"]["venv"]
-    return path / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+def checked_path(value):
+    path = Path(value)
+    if not path.is_absolute():
+        path = ROOT / path
+    resolved = path.resolve()
+    if not resolved.is_relative_to(ROOT.resolve()):
+        raise DesignError("design path escapes the repository")
+    return resolved
 
 
-def chromium_executable(lock=None):
-    py = venv_python(lock)
-    if not py.is_file():
-        return None
-    result = run([str(py), "-c",
-                  "from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()"],
-                 capture=True)
+def git_head():
+    result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=False)
     if result.returncode:
-        return None
-    value = result.stdout.strip().splitlines()
-    if not value:
-        return None
-    candidate = Path(value[-1])
-    return candidate if candidate.is_file() else None
-
-
-def runtime_report():
-    lock = runtime_lock()
-    checks = []
-
-    def add(name, ready, detail):
-        checks.append({"name": name, "ready": bool(ready), "detail": str(detail)})
-
-    node = shutil.which("node")
-    npm = shutil.which("npm")
-    node_version = run([node, "--version"], capture=True).stdout.strip() if node else "not installed"
-    npm_version = run([npm, "--version"], capture=True).stdout.strip() if npm else "not installed"
-    expected_node = "v" + lock["node"]["version"]
-    expected_npm = lock["node"]["npm"]
-    add("Node.js", node_version == expected_node, node_version + " (required " + expected_node + ")")
-    add("npm", npm_version == expected_npm, npm_version + " (required " + expected_npm + ")")
-
-    installed = set()
-    audit_error = ""
-    try:
-        installed = set(skills.audit(ROOT))
-    except (skills.SkillError, OSError, ValueError) as exc:
-        audit_error = str(exc)
-    add("Pinned skill provenance", not audit_error, audit_error or str(len(installed)) + " managed bundle(s) audited")
-    for skill_id in DESIGN_SKILLS:
-        add("Skill: " + skill_id, skill_id in installed,
-            "installed and audited" if skill_id in installed else "install the design skill profiles")
-
-    runtime = ROOT / lock["paths"]["runtime"]
-    node_modules = runtime / "node_modules"
-    add("Impeccable CLI", (runtime / "node_modules/.bin/impeccable").is_file(),
-        "pinned npm package " + lock["npm"]["impeccable"])
-    add("UI/UX Pro Max CLI", (runtime / "node_modules/.bin/uipro").is_file(),
-        "pinned npm package " + lock["npm"]["ui-ux-pro-max-cli"])
-    add("axe-core", (runtime / "node_modules/axe-core/axe.min.js").is_file(),
-        "pinned axe-core " + lock["npm"]["axe_core"])
-
-    py = venv_python(lock)
-    add("Project Playwright environment", py.is_file(), str(py))
-    chrome = chromium_executable(lock)
-    add("Playwright Chromium", chrome is not None, str(chrome) if chrome else "run design install-runtime")
-
-    taste = ROOT / ".agents/skills/design-taste-frontend"
-    for name, path in (
-        ("Taste finish gate", taste / "scripts/gate.mjs"),
-        ("Taste consistency checker", taste / "scripts/consistency.mjs"),
-        ("Taste layout checker", taste / "assets/layout/check.mjs"),
-        ("Taste copy linter", taste / "scripts/copy-lint.mjs")
-    ):
-        add(name, path.is_file() and "design-taste-frontend" in installed,
-            str(path.relative_to(ROOT)) if path.is_file() else "install the design-build profile")
-
-    return {"ready": all(x["ready"] for x in checks), "checks": checks,
-            "node": node_version, "npm": npm_version,
-            "chromium": str(chrome) if chrome else None}
-
-
-def doctor():
-    report = runtime_report()
-    print(json.dumps(report, indent=2))
-    return 0 if report["ready"] else 1
+        raise DesignError("could not resolve current Git HEAD")
+    return result.stdout.strip()
 
 
 def check_contracts():
@@ -137,213 +61,266 @@ def check_contracts():
         raise DesignError("install requirements-dev.txt to validate JSON schemas") from exc
     catalog = skills.load(ROOT)
     for kind in ("design-task", "design-evidence"):
-        schema = json.loads((ROOT / "contracts" / (kind + ".schema.json")).read_text(encoding="utf-8"))
-        fixture = json.loads((ROOT / "examples" / (kind + ".json")).read_text(encoding="utf-8"))
+        schema = read_json("contracts/" + kind + ".schema.json")
+        fixture = read_json("examples/" + kind + ".json")
         jsonschema.Draft202012Validator.check_schema(schema)
         jsonschema.validate(fixture, schema, format_checker=jsonschema.FormatChecker())
-    references = json.loads((ROOT / "integrations/design-references.json").read_text(encoding="utf-8"))
+    references = read_json("integrations/design-references.json")
     if references.get("version") != 1 or not isinstance(references.get("references"), list):
-        raise DesignError("invalid design reference lock")
-    required_profiles = {"design-research", "design-build", "design-critique", "design-motion", "design-qa"}
-    if not required_profiles <= set(catalog["profiles"]):
-        raise DesignError("design skill profiles missing from skills catalog")
+        raise DesignError("invalid reference lock")
+    if not set(DESIGN_PROFILES) <= set(catalog["profiles"]):
+        raise DesignError("one or more responsibility-specific design profiles are missing")
     plan = product_quality.quality_plan("design")
-    if not {"research", "owner-approval", "browser-accessibility", "independent-acceptance"} <= {x["step"] for x in plan["stages"]}:
-        raise DesignError("design workflow stages incomplete")
-    print(json.dumps({"status": "design-contracts-valid", "skills": len(catalog["skills"]),
-                      "profiles": sorted(required_profiles), "schemas": ["design-task", "design-evidence"]}, indent=2))
+    required_steps = {"research", "owner-approval", "browser-accessibility", "independent-acceptance"}
+    if not required_steps <= {item["step"] for item in plan["stages"]}:
+        raise DesignError("design workflow stages are incomplete")
+    print(json.dumps({
+        "status": "design-contracts-valid",
+        "skills": len(catalog["skills"]),
+        "profiles": list(DESIGN_PROFILES),
+        "schemas": ["design-task", "design-evidence"],
+    }, indent=2))
     return 0
 
 
-def install_runtime():
-    lock = runtime_lock()
-    node = shutil.which("node")
-    npm = shutil.which("npm")
-    if not node or not npm:
-        raise DesignError("install Node.js " + lock["node"]["version"] + " and npm " + lock["node"]["npm"] + " first")
-    actual_node = run([node, "--version"], capture=True).stdout.strip()
-    actual_npm = run([npm, "--version"], capture=True).stdout.strip()
-    if actual_node != "v" + lock["node"]["version"] or actual_npm != lock["node"]["npm"]:
-        raise DesignError("Node/npm version mismatch. Required Node " + lock["node"]["version"] +
-                          " and npm " + lock["node"]["npm"] + "; found " + actual_node + " / " + actual_npm)
-    runtime = ROOT / lock["paths"]["runtime"]
-    if runtime.is_symlink() or not runtime.resolve().is_relative_to(ROOT.resolve()):
-        raise DesignError("runtime directory escapes repository or is a symlink")
-    runtime.mkdir(parents=True, exist_ok=True)
-    package = {"private": True, "name": "open-ass-design-runtime", "version": "1.0.0",
-               "dependencies": {"axe-core": lock["npm"]["axe_core"],
-                                "impeccable": lock["npm"]["impeccable"],
-                                "ui-ux-pro-max-cli": lock["npm"]["ui-ux-pro-max-cli"]}}
-    package_path = runtime / "package.json"
-    payload = json.dumps(package, indent=2) + "\n"
-    if package_path.exists() and package_path.read_text(encoding="utf-8") != payload:
-        raise DesignError("existing runtime package.json differs from the pinned lock; inspect it before replacing")
-    package_path.write_text(payload, encoding="utf-8")
-    npm_result = run([npm, "install", "--ignore-scripts", "--no-audit", "--no-fund", "--save-exact"], cwd=runtime)
-    if npm_result.returncode:
-        raise DesignError("npm runtime installation failed")
-    py = venv_python(lock)
-    if not py.exists():
-        venv.EnvBuilder(with_pip=True).create(str(py.parent.parent if os.name == "nt" else py.parent.parent))
-    if not py.is_file():
-        raise DesignError("Python virtual environment creation failed")
-    pip = run([str(py), "-m", "pip", "install", "--disable-pip-version-check",
-               "playwright==" + lock["python"]["playwright"]])
-    if pip.returncode:
-        raise DesignError("Playwright installation failed")
-    browser = run([str(py), "-m", "playwright", "install", "chromium"])
-    if browser.returncode:
-        raise DesignError("Playwright Chromium installation failed. Install required OS libraries and retry.")
-    print("Pinned design runtime installed. No npm lifecycle scripts or skill scripts were executed.")
-    return 0
-
-
-def capture(args):
-    lock = runtime_lock()
-    axe = Path(args.axe_js) if args.axe_js else ROOT / lock["paths"]["axe"]
-    head = args.head_sha
-    if not head:
-        result = run(["git", "rev-parse", "HEAD"], capture=True)
-        if result.returncode:
-            raise DesignError("cannot determine current Git head; pass --head-sha")
-        head = result.stdout.strip()
-    source = args.html if args.html else args.url
-    out = Path(args.out) if args.out else ROOT / "design/evidence" / args.task_id
-    result = browser_probe.probe(source, axe, out, head, reviewer=args.reviewer,
-                                 viewports=browser_probe.DEFAULT_VIEWPORTS, task_id=args.task_id)
-    print(json.dumps(result, indent=2))
-    if not result["browser"]["passed"] or result["accessibility"]["blockers"]:
-        return 1
+def install_skills(args):
+    profiles = args.profile or list(DESIGN_PROFILES)
+    catalog = skills.load(ROOT)
+    records = skills.selected(catalog, profiles=profiles)
+    installed = skills.install(records, ROOT)
+    print(json.dumps({"installed": installed, "status": "source bundles installed as non-executable data"}, indent=2))
     return 0
 
 
 def validate_task(args):
-    path = context.confined_file(ROOT, args.path)
-    if path.is_symlink() or not path.is_file():
-        raise DesignError("design task path missing or symlinked")
-    document = json.loads(path.read_text(encoding="utf-8"))
-    result = product_quality.validate_design_task(document, args.issue, args.approved, ROOT)
+    document = read_json(args.task)
+    result = product_quality.validate_design_task(
+        document, root=ROOT, expected_issue=args.issue,
+        require_approved=args.require_approved
+    )
     print(json.dumps(result, indent=2))
     return 0
 
 
 def validate_evidence(args):
-    path = context.confined_file(ROOT, args.path)
-    if path.is_symlink() or not path.is_file():
-        raise DesignError("evidence manifest missing or symlinked")
-    document = json.loads(path.read_text(encoding="utf-8"))
-    result = product_quality.verify_evidence(document, ROOT, args.expected_head_sha, not args.allow_pending_review)
+    document = read_json(args.evidence)
+    expected = args.expected_head_sha or document.get("head_sha")
+    result = product_quality.verify_evidence(
+        document, root=ROOT, expected_head_sha=expected,
+        require_review=args.require_review
+    )
     print(json.dumps(result, indent=2))
     return 0
 
 
+def capture(args):
+    task_id = args.task_id
+    if not task_id or not all(ch.isalnum() or ch in "._-" for ch in task_id):
+        raise DesignError("invalid task ID")
+    task_path = checked_path(args.task or ("design/tasks/" + task_id + ".json"))
+    task_doc = read_json(task_path)
+    product_quality.validate_design_task(
+        task_doc, root=ROOT, expected_issue=task_id, require_approved=True
+    )
+    head = git_head()
+    if not args.url and not args.html:
+        raise DesignError("capture requires --url for a preview or --html for a local page")
+    if args.url and args.html:
+        raise DesignError("choose either --url or --html")
+    if args.html:
+        html = checked_path(args.html)
+        if html.is_symlink() or not html.is_file():
+            raise DesignError("local HTML source is missing or symlinked")
+        source_args = ["--html", str(html)]
+    else:
+        parsed = urllib.parse.urlparse(args.url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise DesignError("preview URL must be HTTP or HTTPS")
+        source_args = ["--url", args.url]
+
+    out = checked_path("design/evidence/" + task_id)
+    manifest_path = checked_path("design/evidence/" + task_id + ".json")
+    if (out.exists() or manifest_path.exists()) and not args.replace:
+        raise DesignError("evidence already exists; use --replace to recapture")
+    if args.replace:
+        if out.is_symlink() or manifest_path.is_symlink():
+            raise DesignError("refusing to replace symlinked evidence")
+        if out.exists():
+            shutil.rmtree(out)
+        if manifest_path.exists():
+            manifest_path.unlink()
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    lock = design_runtime.load_lock()
+    python = design_runtime.venv_python(lock)
+    axe = ROOT / lock["paths"]["axe"]
+    if not python.is_file() or not axe.is_file():
+        raise DesignError("design runtime is incomplete; run openass design install-runtime")
+    command = [
+        str(python), str(ROOT / "scripts" / "browser_probe.py"),
+        *source_args, "--axe-js", str(axe), "--out", str(out),
+        "--head-sha", head, "--task-id", task_id,
+    ]
+    result = subprocess.run(command, cwd=ROOT, check=False)
+    if result.returncode:
+        raise DesignError("browser capture failed; inspect the reported browser diagnostics")
+    generated = out / "manifest.json"
+    if not generated.is_file():
+        raise DesignError("browser capture did not produce its manifest")
+    manifest_path.write_text(generated.read_text(encoding="utf-8"), encoding="utf-8")
+    document = read_json(manifest_path)
+    verified = product_quality.verify_evidence(
+        document, root=ROOT, expected_head_sha=head, require_review=False
+    )
+    print(json.dumps({
+        "status": "captured-review-pending",
+        "tested_sha": head,
+        "manifest": manifest_path.relative_to(ROOT).as_posix(),
+        "artifact_count": verified["artifacts"],
+        "next": "Inspect all screenshots and reports, then record an independent review. Capture is not approval."
+    }, indent=2))
+    return 0
+
+
 def taste(args):
-    lock = runtime_lock()
-    report = runtime_report()
-    if not report["chromium"]:
-        raise DesignError("Playwright Chromium is missing; run design install-runtime")
-    if "design-taste-frontend" not in skills.audit(ROOT):
-        raise DesignError("Taste source bundle is not installed or failed provenance audit")
-    gate = ROOT / ".agents/skills/design-taste-frontend/scripts/gate.mjs"
-    if not gate.is_file():
-        raise DesignError("Taste finish gate missing")
+    lock = design_runtime.load_lock()
+    skill_dir = ROOT / ".agents" / "skills" / "design-taste-frontend"
+    gate = skill_dir / lock["taste"]["entrypoint"]
     node = shutil.which("node")
-    if not node or run([node, "--version"], capture=True).stdout.strip() != "v" + lock["node"]["version"]:
-        raise DesignError("Taste requires the exact pinned Node runtime")
+    python = design_runtime.venv_python(lock)
+    if not gate.is_file() or not node or not python.is_file():
+        raise DesignError("Taste bundle or runtime missing; install design skill profiles and design runtime")
+    chrome, error = design_runtime.chromium_path(python)
+    if not chrome or not chrome.is_file():
+        raise DesignError("Playwright Chromium is missing; run openass design install-runtime")
     env = os.environ.copy()
-    env["CHROME_PATH"] = report["chromium"]
-    argv = [node, str(gate), args.target, "--rounds", str(args.rounds)]
-    if args.kind:
-        argv += ["--kind", args.kind]
-    if args.category:
-        argv += ["--category", args.category]
-    if args.primary:
-        argv += ["--primary", args.primary]
-    if args.quick:
-        argv.append("--quick")
-    return run(argv, env=env).returncode
+    env["CHROME_PATH"] = str(chrome)
+    command = [node, str(gate)]
+    if args.arm:
+        if not args.kind or not args.category or not args.primary:
+            raise DesignError("Taste gate setup requires --kind, --category and --primary with --arm")
+        command += ["--start", args.target, "--kind", args.kind,
+                    "--category", args.category, "--primary", args.primary]
+    else:
+        command.append(args.target)
+    return subprocess.call(command, cwd=ROOT, env=env)
 
 
 def run_tool(args):
-    lock = runtime_lock()
-    if args.name == "impeccable":
-        executable = ROOT / lock["paths"]["impeccable"]
-    else:
-        executable = ROOT / lock["paths"]["uipro"]
+    lock = design_runtime.load_lock()
+    names = {
+        "impeccable": lock["paths"]["impeccable"],
+        "uipro": lock["paths"]["uipro"],
+        "playwright-cli": lock["paths"]["playwright_cli"],
+        "playwright": lock["paths"]["playwright"],
+    }
+    executable = ROOT / names[args.name]
     if not executable.is_file():
-        raise DesignError(args.name + " CLI is missing; run design install-runtime")
-    argv = [str(executable), *args.arguments]
-    return run(argv).returncode
+        raise DesignError(args.name + " CLI is missing; run openass design install-runtime")
+    return subprocess.call([str(executable), *args.arguments], cwd=ROOT)
 
 
-def main():
+def references(args):
+    reference_lock = read_json("integrations/design-references.json")
+    cache = ROOT / ".openass" / "references"
+    if args.action == "fetch":
+        fetched = []
+        for reference in reference_lock["references"]:
+            for item in reference["files"]:
+                url = (
+                    "https://raw.githubusercontent.com/" + reference["source"] + "/" +
+                    reference["commit"] + "/" + urllib.parse.quote(item["path"], safe="/")
+                )
+                request = urllib.request.Request(url, headers={"User-Agent": "open-ass-pinned-design-reference/1"})
+                with urllib.request.urlopen(request, timeout=30) as response:
+                    payload = response.read(4_000_001)
+                if len(payload) > 4_000_000 or skills.blob_sha(payload) != item["git_blob"]:
+                    raise DesignError("pinned reference failed Git blob verification: " + item["path"])
+                destination = cache / reference["id"] / item["path"]
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(payload)
+                fetched.append(destination.relative_to(ROOT).as_posix())
+        print(json.dumps({
+            "status": "verified-reference-cache",
+            "files": fetched,
+            "distribution": "local cache only; upstream text is not redistributed"
+        }, indent=2))
+        return 0
+    missing = []
+    for reference in reference_lock["references"]:
+        for item in reference["files"]:
+            path = cache / reference["id"] / item["path"]
+            if not path.is_file() or skills.blob_sha(path.read_bytes()) != item["git_blob"]:
+                missing.append(item["path"])
+    print(json.dumps({"status": "ready" if not missing else "missing", "missing": missing}, indent=2))
+    return 0 if not missing else 1
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("check")
-    sub.add_parser("doctor")
-    sub.add_parser("install-runtime")
-    plan = sub.add_parser("plan")
-    plan.add_argument("--profile", choices=("web", "design"), default="design")
-    install = sub.add_parser("install-skills")
-    install.add_argument("--profile", action="append", default=[])
-    cap = sub.add_parser("capture")
-    source = cap.add_mutually_exclusive_group(required=True)
-    source.add_argument("--html")
-    source.add_argument("--url")
-    cap.add_argument("--task-id", required=True)
-    cap.add_argument("--head-sha")
-    cap.add_argument("--out")
-    cap.add_argument("--axe-js")
-    cap.add_argument("--reviewer", default="")
-    task = sub.add_parser("validate-task")
-    task.add_argument("path")
-    task.add_argument("--issue")
-    task.add_argument("--approved", action="store_true")
-    evidence = sub.add_parser("validate-evidence")
-    evidence.add_argument("path")
-    evidence.add_argument("--expected-head-sha")
-    evidence.add_argument("--allow-pending-review", action="store_true")
-    t = sub.add_parser("taste")
-    t.add_argument("--target", required=True)
-    t.add_argument("--kind", choices=("tech", "software", "gaming", "product", "place", "service"))
-    t.add_argument("--category")
-    t.add_argument("--primary")
-    t.add_argument("--rounds", type=int, default=3)
-    t.add_argument("--quick", action="store_true")
-    tool = sub.add_parser("tool")
-    tool.add_argument("name", choices=("impeccable", "uipro"))
-    tool.add_argument("arguments", nargs=argparse.REMAINDER)
-    args = parser.parse_args()
+    sub.add_parser("check", help="validate design schemas, profile registry and workflow plan")
+    sub.add_parser("doctor", help="report installed skills and runtime dependencies")
+    sub.add_parser("install-runtime", help="explicitly install pinned runtime dependencies")
+    install_parser = sub.add_parser("install-skills", help="install complete pinned skill bundles as inert data")
+    install_parser.add_argument("--profile", action="append", default=[])
+    plan_parser = sub.add_parser("plan", help="show stage-specific design workflow")
+    plan_parser.add_argument("--profile", choices=("web", "design"), default="design")
+    task_parser = sub.add_parser("validate-task", help="validate task authority and source hashes")
+    task_parser.add_argument("--task", required=True)
+    task_parser.add_argument("--issue")
+    task_parser.add_argument("--require-approved", action="store_true")
+    evidence_parser = sub.add_parser("validate-evidence", help="validate browser, screenshot, axe and review evidence")
+    evidence_parser.add_argument("--evidence", required=True)
+    evidence_parser.add_argument("--expected-head-sha")
+    evidence_parser.add_argument("--require-review", action="store_true")
+    capture_parser = sub.add_parser("capture", help="capture exact-HEAD browser and accessibility evidence")
+    capture_parser.add_argument("--task-id", required=True)
+    capture_parser.add_argument("--task")
+    capture_parser.add_argument("--url")
+    capture_parser.add_argument("--html")
+    capture_parser.add_argument("--replace", action="store_true")
+    taste_parser = sub.add_parser("taste", help="run the pinned Taste finish gate")
+    taste_parser.add_argument("--target", required=True)
+    taste_parser.add_argument("--arm", action="store_true")
+    taste_parser.add_argument("--kind", choices=("tech", "software", "gaming", "product", "place", "service"))
+    taste_parser.add_argument("--category")
+    taste_parser.add_argument("--primary")
+    tool_parser = sub.add_parser("tool", help="run a pinned design CLI")
+    tool_parser.add_argument("name", choices=("impeccable", "uipro", "playwright-cli", "playwright"))
+    tool_parser.add_argument("arguments", nargs=argparse.REMAINDER)
+    reference_parser = sub.add_parser("references", help="fetch or verify reference-only upstream documents")
+    reference_parser.add_argument("action", choices=("fetch", "check"))
+    args = parser.parse_args(argv)
     try:
         if args.command == "check":
             return check_contracts()
         if args.command == "doctor":
-            return doctor()
+            return design_runtime.doctor()
         if args.command == "install-runtime":
-            return install_runtime()
+            return design_runtime.install_runtime()
+        if args.command == "install-skills":
+            return install_skills(args)
         if args.command == "plan":
             print(json.dumps(product_quality.quality_plan(args.profile), indent=2))
             return 0
-        if args.command == "install-skills":
-            profiles = args.profile or ["design-research", "design-build", "design-critique", "design-motion", "design-qa"]
-            records = skills.selected(skills.load(ROOT), profiles=profiles)
-            print("Installed design skills:", ", ".join(skills.install(records, ROOT)))
-            return 0
-        if args.command == "capture":
-            return capture(args)
         if args.command == "validate-task":
             return validate_task(args)
         if args.command == "validate-evidence":
             return validate_evidence(args)
+        if args.command == "capture":
+            return capture(args)
         if args.command == "taste":
             return taste(args)
         if args.command == "tool":
             return run_tool(args)
-        raise DesignError("unknown design command")
-    except (DesignError, product_quality.QualityError, skills.SkillError, OSError, ValueError,
-            KeyError, json.JSONDecodeError, context.ContextError, subprocess.TimeoutExpired) as exc:
+        if args.command == "references":
+            return references(args)
+    except (DesignError, product_quality.QualityError, skills.SkillError,
+            design_runtime.RuntimeErrorDetail, OSError, ValueError) as exc:
         print("design: " + str(exc), file=sys.stderr)
-        return 1
+        return 2
+    return 0
 
 
 if __name__ == "__main__":
