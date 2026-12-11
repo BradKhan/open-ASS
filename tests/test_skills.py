@@ -153,6 +153,7 @@ class SkillInstallerTests(unittest.TestCase):
         path.write_text(json.dumps(self.catalog))
 
     def test_installer_uses_pins_and_never_fetches_executable(self):
+        self.write_catalog()
         result = skills.install(self.catalog["skills"], self.root, self.fetch)
         self.assertEqual(result, ["sample-skill"])
         root = self.root / ".agents/skills/sample-skill"
@@ -173,6 +174,7 @@ class SkillInstallerTests(unittest.TestCase):
              "destination": "."}
         ]}
         self.assertTrue(skills.validate(self.catalog))
+        self.write_catalog()
         result = skills.install(self.catalog["skills"], self.root, self.fetch)
         self.assertEqual(result, ["sample-skill"])
         folder = self.root / ".agents/skills/sample-skill"
@@ -273,12 +275,14 @@ class SkillInstallerTests(unittest.TestCase):
             {"directory": "skills/sample-skill", "include": ["SKILL.md"], "destination": "."}
         ]}
         with self.assertRaisesRegex(skills.SkillError, "destination collision"):
+            self.write_catalog()
             skills.install(self.catalog["skills"], self.root, self.fetch)
 
     def test_bundle_audit_detects_changed_include_scope(self):
         self.catalog["skills"][0]["bundle"] = {"sources": [
             {"directory": "skills/sample-skill", "include": ["SKILL.md", "scripts/*.mjs"], "destination": "."}
         ]}
+        self.write_catalog()
         skills.install(self.catalog["skills"], self.root, self.fetch)
         changed = copy.deepcopy(self.catalog)
         changed["skills"][0]["bundle"]["sources"][0]["include"].append("reference/**")
@@ -290,6 +294,7 @@ class SkillInstallerTests(unittest.TestCase):
         self.catalog["skills"][0]["bundle"] = {"sources": [
             {"directory": "skills/sample-skill", "include": ["SKILL.md", "scripts/*.mjs"], "destination": "."}
         ]}
+        self.write_catalog()
         skills.install(self.catalog["skills"], self.root, self.fetch)
         path = self.root / ".agents/skills/sample-skill/scripts/run.mjs"
         path.chmod(0o755)
@@ -297,6 +302,7 @@ class SkillInstallerTests(unittest.TestCase):
             skills.audit(self.root)
 
     def test_modified_content_rejected(self):
+        self.write_catalog()
         skills.install(self.catalog["skills"], self.root, self.fetch)
         path = self.root / ".agents/skills/sample-skill/SKILL.md"
         path.write_text(path.read_text() + "unexpected")
@@ -304,12 +310,14 @@ class SkillInstallerTests(unittest.TestCase):
             skills.audit(self.root)
 
     def test_untracked_payload_rejected(self):
+        self.write_catalog()
         skills.install(self.catalog["skills"], self.root, self.fetch)
         (self.root / ".agents/skills/sample-skill/evil.sh").write_text("#!/bin/sh\n")
         with self.assertRaisesRegex(skills.SkillError, "untracked"):
             skills.audit(self.root)
 
     def test_catalog_version_change_rejected(self):
+        self.write_catalog()
         skills.install(self.catalog["skills"], self.root, self.fetch)
         updated = copy.deepcopy(self.catalog)
         updated["skills"][0]["revision"] = "b" * 40
@@ -332,6 +340,7 @@ class SkillInstallerTests(unittest.TestCase):
         (folder / "reference").mkdir(parents=True)
         for relative in ("SKILL.md", "LICENSE", "reference/guide.md"):
             (folder / relative).write_bytes(self.blobs["skills/sample-skill/" + relative])
+        self.write_catalog()
         result = skills.install(self.catalog["skills"], self.root, self.fetch)
         self.assertEqual(result, ["sample-skill"])
         self.assertEqual(skills.audit(self.root), ["sample-skill"])
@@ -343,6 +352,7 @@ class SkillInstallerTests(unittest.TestCase):
         root.mkdir(parents=True)
         (root / "SKILL.md").write_text("my work")
         with self.assertRaisesRegex(skills.SkillError, "unmanaged"):
+            self.write_catalog()
             skills.install(self.catalog["skills"], self.root, self.fetch)
         self.assertEqual((root / "SKILL.md").read_text(), "my work")
 
@@ -352,12 +362,15 @@ class SkillInstallerTests(unittest.TestCase):
             base.mkdir()
             (base / "skills").symlink_to(Path(dest), target_is_directory=True)
             with self.assertRaisesRegex(skills.SkillError, "escapes repository or is a symlink"):
+                self.write_catalog()
                 skills.install(self.catalog["skills"], self.root, self.fetch)
             self.assertFalse((Path(dest) / "sample-skill").exists())
 
     def test_never_overwrites_installed_skill(self):
+        self.write_catalog()
         skills.install(self.catalog["skills"], self.root, self.fetch)
         with self.assertRaisesRegex(skills.SkillError, "already installed"):
+            self.write_catalog()
             skills.install(self.catalog["skills"], self.root, self.fetch)
 
     def test_symlink_upstream_is_excluded(self):
@@ -375,6 +388,7 @@ class SkillInstallerTests(unittest.TestCase):
         def mocked(url, limit):
             return json.dumps({"tree": [], "truncated": True}).encode()
         with self.assertRaisesRegex(skills.SkillError, "truncated"):
+            self.write_catalog()
             skills.install(self.catalog["skills"], self.root, mocked)
 
 
