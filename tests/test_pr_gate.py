@@ -1,6 +1,7 @@
 """PR policy and read-only visual evidence gate tests."""
 import hashlib
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -12,7 +13,10 @@ from scripts import product_quality as quality
 
 
 def git(root, *args):
-    result = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=False)
+    env = os.environ.copy()
+    env.setdefault("GIT_AUTHOR_DATE", "2026-12-11T12:00:00Z")
+    env.setdefault("GIT_COMMITTER_DATE", "2026-12-11T12:00:00Z")
+    result = subprocess.run(["git", *args], cwd=root, env=env, capture_output=True, text=True, check=False)
     if result.returncode:
         raise AssertionError(result.stderr)
     return result.stdout.strip()
@@ -177,6 +181,7 @@ class VisualEvidenceGateTests(unittest.TestCase):
             "user": {"login": "project-owner"},
             "issue_url": "https://api.github.com/repos/example-org/example-project/issues/42",
             "body": "Approved. Proceed with the scoped visual implementation.",
+            "created_at": "2026-12-11T10:00:00Z",
         }
         self.reviews = [{
             "user": {"login": "independent-reviewer"},
