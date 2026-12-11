@@ -10,11 +10,25 @@ import json
 import re
 import struct
 import sys
+import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PNG = b"\x89PNG\r\n\x1a\n"
 DEFAULT_VIEWPORTS = (320, 390, 768, 1024, 1440)
+
+
+def safe_url(value):
+    try:
+        parts = urllib.parse.urlsplit(value)
+        if parts.scheme == "file":
+            return "file://<local-file>"
+        host = parts.hostname or ""
+        if parts.port:
+            host += ":" + str(parts.port)
+        return urllib.parse.urlunsplit((parts.scheme, host, parts.path, "", ""))
+    except (ValueError, TypeError):
+        return "<unavailable>"
 
 
 class BrowserError(ValueError):
@@ -60,7 +74,7 @@ def probe(source, axe, out, head_sha, reviewer=None, viewports=DEFAULT_VIEWPORTS
     except ImportError as exc:
         raise BrowserError("install requirements-dev.txt and Playwright Chromium") from exc
     out.mkdir(parents=True, exist_ok=True)
-    console_errors, page_errors, failed_requests = [], [], []
+    console_errors, page_errors, failed_requests, failed_responses = [], [], [], []
     checks, screenshots, violations, passes, incomplete = [], [], [], [], []
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
@@ -71,8 +85,11 @@ def probe(source, axe, out, head_sha, reviewer=None, viewports=DEFAULT_VIEWPORTS
                 if message.type == "error" else None)
         page.on("pageerror", lambda error: page_errors.append(str(error)[:1000]))
         page.on("requestfailed", lambda request: failed_requests.append({
-            "url": request.url[:1000], "failure": (request.failure or "")[:300]
+            "url": safe_url(request.url), "failure": (request.failure or "")[:300]
         }))
+        page.on("response", lambda response: failed_responses.append({
+            "url": safe_url(response.url), "status": response.status
+        }) if response.status >= 400 else None)
         try:
             page.goto(target, wait_until="networkidle", timeout=60000)
             page.add_script_tag(path=str(axe.resolve()))
@@ -103,8 +120,9 @@ def probe(source, axe, out, head_sha, reviewer=None, viewports=DEFAULT_VIEWPORTS
                     viewport_height: window.innerHeight,
                     document_width: documentWidth,
                     horizontal_overflow: documentWidth > window.innerWidth + 1,
-                    broken_images: images.filter(i => i.complete && i.naturalWidth === 0).length,
+                    broken_images: images.filter(i => !i.complete || i.naturalWidth === 0).length,
                     images,
+                    font_errors: fonts.filter(f => f.status === 'error').length,
                     font_status: document.fonts.status,
                     fonts,
                     document_height: Math.max(doc.scrollHeight, body ? body.scrollHeight : 0)
@@ -159,11 +177,11 @@ def probe(source, axe, out, head_sha, reviewer=None, viewports=DEFAULT_VIEWPORTS
         x.get("title") and x.get("h1_count") == 1
         and x.get("horizontal_overflow") is False and x.get("broken_images") == 0
         for x in checks
-    ) and not page_errors and not failed_requests
+    ) and not page_errors and not failed_requests and not failed_responses
     browser_report = {
-        "passed": browser_passed, "target": target, "checks": checks,
+        "passed": browser_passed, "target": safe_url(target), "checks": checks,
         "console_errors": console_errors, "page_errors": page_errors,
-        "failed_requests": failed_requests, "reduced_motion": reduced,
+        "failed_requests": failed_requests, "failed_responses": failed_responses, "reduced_motion": reduced,
         "notes": "Console errors are reported for review. Page errors, failed requests, horizontal overflow and broken images block."
     }
     accessibility_report = {
@@ -184,7 +202,7 @@ def probe(source, axe, out, head_sha, reviewer=None, viewports=DEFAULT_VIEWPORTS
     test_exit = 0 if browser_passed and not blockers else 1
     manifest = {
         "version": 1, "task_id": task_id, "head_sha": head_sha, "test_exit": test_exit,
-        "source_url": target, "viewports": list(DEFAULT_VIEWPORTS), "artifacts": artifacts,
+        "source_url": safe_url(target), "viewports": list(DEFAULT_VIEWPORTS), "artifacts": artifacts,
         "review": {
             "reviewed": False, "reviewer": reviewer or "", "reviewed_sha": "",
             "verdict": "pending", "reference_match": "not-reviewed",
@@ -206,6 +224,7 @@ def main():
     p.add_argument("--out", type=Path, default=ROOT / ".openass/quality")
     p.add_argument("--head-sha", required=True)
     p.add_argument("--task-id", default="manual")
+    p.add_argument("--reviewer", default="")
     p.add_argument("--viewports", default="320,390,768,1024,1440")
     a = p.parse_args()
     try:
@@ -213,7 +232,7 @@ def main():
         if viewports != DEFAULT_VIEWPORTS:
             raise BrowserError("required viewports are 320,390,768,1024,1440")
         report = probe(a.html if a.html else a.url, a.axe_js, a.out,
-                       a.head_sha, viewports=viewports, task_id=a.task_id)
+                       a.head_sha, reviewer=a.reviewer, viewports=viewports, task_id=a.task_id)
         print(json.dumps(report, indent=2))
         if not report["browser"]["passed"] or report["accessibility"]["blockers"]:
             raise SystemExit(1)
