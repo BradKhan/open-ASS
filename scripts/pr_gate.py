@@ -222,7 +222,7 @@ def verify_owner_approval(repo, issue_number, task, tested_sha):
     if not SHA64.fullmatch(str(task_hash)):
         raise GateError("approved task does not contain a valid immutable content digest")
     approval_line = re.compile(
-        r"(?im)^\\s*APPROVE DESIGN TASK\\s+" + re.escape(task_hash) + r"\\s*$"
+        r"(?im)^\s*APPROVE DESIGN TASK\s+" + re.escape(task_hash) + r"\s*$"
     )
     if not approval_line.search(str(comment.get("body", ""))):
         raise GateError("owner approval comment must approve the exact task digest")
