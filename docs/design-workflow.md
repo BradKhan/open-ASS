@@ -75,7 +75,7 @@ A missing tool or skill is recorded as **Not installed** or **Not run**. It is n
 
 Visual PRs must include:
 
-- An owner-approved task manifest at design/tasks/<issue>.json, committed before implementation. Its source-of-truth paths and SHA-256 hashes are verified at the tested code commit.
+- An owner-approved task manifest at design/tasks/<issue>.json. The canonical issue comment must predate the tested implementation commit, and the manifest must be present and unchanged at that commit. Its source-of-truth paths and SHA-256 hashes are verified there.
 - An evidence manifest at design/evidence/<issue>.json. Its head_sha names the exact code commit that was rendered. Do not try to put a commit's own SHA inside the same commit.
 - Screenshots at 320, 390, 768, 1024, and 1440 CSS pixels.
 - Browser diagnostics and axe results.
