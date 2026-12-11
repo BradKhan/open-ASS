@@ -5,6 +5,7 @@ Installs reviewed *text* from GitHub commit SHAs without executing scripts.
 Git tree blob hashes are verified; existing or modified skill folders are not overwritten.
 """
 import argparse
+import fnmatch
 import hashlib
 import json
 import re
@@ -17,13 +18,13 @@ from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = "integrations/skills.lock.json"
-ALLOWED_EXT = {".md", ".txt", ".json", ".yaml", ".yml", ".toml"}
+ALLOWED_EXT = {".md", ".txt", ".json", ".yaml", ".yml", ".toml", ".mjs", ".js", ".py", ".css", ".html", ".csv", ".svg", ".glsl", ".vert", ".frag", ".xml", ".ts", ".tsx", ".jsx"}
 LICENSE_NAMES = {"LICENSE", "LICENSE.txt", "LICENSE.md", "COPYING", "COPYING.txt",
                  "COPYING.md", "NOTICE", "NOTICE.txt", "NOTICE.md"}
-MAX_FILES = 180
-MAX_FILE = 512_000
-MAX_SKILL = 4_000_000
-MAX_TREE = 8_000_000
+MAX_FILES = 500
+MAX_FILE = 2_000_000
+MAX_SKILL = 16_000_000
+MAX_TREE = 40_000_000
 SHA = re.compile(r"^[0-9a-f]{40}$")
 IDENTIFIER = re.compile(r"^[a-z][a-z0-9-]{1,70}$")
 REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -46,6 +47,15 @@ def load(root=ROOT):
     data = json.loads((root / CATALOG).read_text(encoding="utf-8"))
     validate(data)
     return data
+
+
+def check_pattern(pattern):
+    if not isinstance(pattern, str) or not pattern or pattern.startswith("/") or "\\" in pattern or "\x00" in pattern:
+        raise SkillError("unsafe bundle include pattern")
+    parts = pattern.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        raise SkillError("unsafe bundle include pattern: " + pattern)
+    return pattern
 
 
 def validate(data):
@@ -72,6 +82,31 @@ def validate(data):
             raise SkillError("missing skill description")
         if not isinstance(record["license"], str) or not record["license"].strip():
             raise SkillError("missing license information")
+        bundle = record.get("bundle")
+        if bundle is not None:
+            if not isinstance(bundle, dict) or set(bundle) != {"sources"}:
+                raise SkillError("bundle must contain only an explicit sources list: " + sid)
+            sources = bundle.get("sources")
+            if not isinstance(sources, list) or not sources:
+                raise SkillError("bundle sources missing: " + sid)
+            has_entrypoint = False
+            for source in sources:
+                if not isinstance(source, dict) or set(source) - {"directory", "include", "destination"} or not {"directory", "include"} <= source.keys():
+                    raise SkillError("invalid bundle source: " + sid)
+                if source["directory"] != ".":
+                    check_path(source["directory"])
+                destination = source.get("destination", ".")
+                if destination not in ("", "."):
+                    check_path(destination)
+                patterns = source["include"]
+                if not isinstance(patterns, list) or not patterns or len(patterns) != len(set(patterns)):
+                    raise SkillError("bundle include patterns missing or duplicated: " + sid)
+                for pattern in patterns:
+                    check_pattern(pattern)
+                    if pattern == "SKILL.md":
+                        has_entrypoint = True
+            if not has_entrypoint:
+                raise SkillError("bundle must explicitly include SKILL.md: " + sid)
     for name, included in profiles.items():
         if not IDENTIFIER.fullmatch(name) or not isinstance(included, list) or not included:
             raise SkillError("invalid profile")
@@ -134,38 +169,75 @@ def remote_files(record, fetch, cache):
         if tree.get("truncated") or not isinstance(tree.get("tree"), list):
             raise SkillError("missing or truncated upstream tree: " + record["source"])
         cache[source_key] = tree["tree"]
-    prefix = "" if record["directory"] == "." else record["directory"] + "/"
+
+    bundle = record.get("bundle")
     found = []
-    for entry in cache[source_key]:
-        path = entry.get("path", "")
-        if not isinstance(path, str) or not path.startswith(prefix):
-            continue
-        relative = path[len(prefix):]
-        if not relative or "/" in relative and record["directory"] == ".":
-            continue  # A root-level SKILL.md is intentionally not expanded into the entire repo.
-        # Instruction-only installation: never package upstream scripts, build assets,
-        # large data bundles, or unrelated files just because they are text formats.
-        first = relative.split("/", 1)[0]
-        # Carry provenance and legal notices; never include scripts or executables.
-        is_license = "/" not in relative and relative in LICENSE_NAMES
-        if relative != "SKILL.md" and not is_license and ("/" not in relative or first not in ("reference", "references", "rules", "agents", "examples")):
-            continue
+    destinations = set()
+
+    def add_entry(path, relative, entry):
         check_path(relative)
-        if entry.get("type") != "blob" or (Path(relative).suffix.lower() not in ALLOWED_EXT and not is_license):
-            continue
+        if entry.get("type") != "blob":
+            return
         if entry.get("mode") != "100644":
-            continue  # Do not download symlinks or executable files.
-        if not SHA.fullmatch(str(entry.get("sha", ""))):
-            raise SkillError("upstream blob lacks a Git SHA")
+            raise SkillError("bundle selected non-regular or executable upstream file: " + path)
+        suffix = Path(relative).suffix.lower()
+        is_license = Path(relative).name in LICENSE_NAMES
+        if suffix not in ALLOWED_EXT and not is_license:
+            return
+        expected = entry.get("sha", "")
+        if not SHA.fullmatch(str(expected)):
+            raise SkillError("upstream blob lacks a Git SHA: " + path)
         size = entry.get("size")
         if not isinstance(size, int) or size < 0 or size > MAX_FILE:
-            raise SkillError("upstream text file exceeds size limit: " + path)
-        found.append((path, relative, entry["sha"], size))
-    if not any(rel == "SKILL.md" for _, rel, _, _ in found):
-        raise SkillError("skill entrypoint missing: " + record["id"])
+            raise SkillError("upstream file exceeds size limit: " + path)
+        if relative in destinations:
+            raise SkillError("bundle destination collision: " + relative)
+        destinations.add(relative)
+        found.append((path, relative, expected, size))
+
+    if bundle:
+        for source in bundle["sources"]:
+            directory = source["directory"]
+            prefix = "" if directory == "." else directory.rstrip("/") + "/"
+            destination = source.get("destination", ".")
+            destination_prefix = "" if destination in ("", ".") else destination.rstrip("/") + "/"
+            patterns = source["include"]
+            for entry in cache[source_key]:
+                path = entry.get("path", "")
+                if not isinstance(path, str) or not path.startswith(prefix):
+                    continue
+                relative_source = path[len(prefix):]
+                if not relative_source or not any(fnmatch.fnmatchcase(relative_source, pattern) for pattern in patterns):
+                    continue
+                if entry.get("type") == "tree":
+                    continue
+                add_entry(path, destination_prefix + relative_source, entry)
+        if not any(destination == "SKILL.md" for _, destination, _, _ in found):
+            raise SkillError("bundle entrypoint missing: " + record["id"])
+    else:
+        prefix = "" if record["directory"] == "." else record["directory"] + "/"
+        for entry in cache[source_key]:
+            path = entry.get("path", "")
+            if not isinstance(path, str) or not path.startswith(prefix):
+                continue
+            relative = path[len(prefix):]
+            if not relative or ("/" in relative and record["directory"] == "."):
+                continue
+            first = relative.split("/", 1)[0]
+            is_license = "/" not in relative and relative in LICENSE_NAMES
+            if relative != "SKILL.md" and not is_license and (
+                "/" not in relative or first not in ("reference", "references", "rules", "agents", "examples")
+            ):
+                continue
+            if entry.get("type") != "blob":
+                continue
+            add_entry(path, relative, entry)
+        if not any(destination == "SKILL.md" for _, destination, _, _ in found):
+            raise SkillError("skill entrypoint missing: " + record["id"])
+
     if len(found) > MAX_FILES or sum(item[3] for item in found) > MAX_SKILL:
         raise SkillError("skill bundle exceeds size limits: " + record["id"])
-    return sorted(found)
+    return sorted(found, key=lambda item: item[1])
 
 
 def inspect_skill(content, skill_id):
@@ -225,6 +297,10 @@ def audit(root=ROOT):
         matching = current.get(folder.name)
         if matching is None or any(record.get(field) != matching[field] for field in ("source", "revision", "directory")):
             raise SkillError("installed skill does not match pinned catalog: " + folder.name)
+        bundle = matching.get("bundle")
+        bundle_digest = hashlib.sha256(json.dumps(bundle, sort_keys=True).encode()).hexdigest() if bundle else None
+        if record.get("bundle_sha256") != bundle_digest:
+            raise SkillError("installed bundle scope does not match pinned catalog: " + folder.name)
         files = record.get("files")
         if not isinstance(files, dict) or "SKILL.md" not in files:
             raise SkillError("invalid installed skill file registry: " + folder.name)
@@ -243,6 +319,12 @@ def audit(root=ROOT):
                 raise SkillError("installed file missing or unsafe: " + folder.name + "/" + path)
             if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
                 raise SkillError("installed skill modified: " + folder.name + "/" + path)
+        source_files = record.get("source_files", {})
+        git_blobs = record.get("git_blobs", {})
+        if source_files and set(source_files) != set(files):
+            raise SkillError("installed source map is incomplete: " + folder.name)
+        if git_blobs and (set(git_blobs) != set(files) or any(not SHA.fullmatch(str(x)) for x in git_blobs.values())):
+            raise SkillError("installed Git blob provenance is incomplete: " + folder.name)
         results.append(folder.name)
     return results
 
@@ -266,6 +348,8 @@ def install(records, root=ROOT, fetch=fetch_bytes):
             folder = staging / rec["id"]
             folder.mkdir()
             hashes = {}
+            source_files = {}
+            git_blobs = {}
             for source, relative, expected, size in rows:
                 payload = fetch(raw_url(rec, source), MAX_FILE)
                 if len(payload) != size or blob_sha(payload) != expected:
@@ -276,9 +360,14 @@ def install(records, root=ROOT, fetch=fetch_bytes):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(payload)
                 hashes[relative] = hashlib.sha256(payload).hexdigest()
+                source_files[relative] = source
+                git_blobs[relative] = expected
+            bundle = rec.get("bundle")
+            bundle_digest = hashlib.sha256(json.dumps(bundle, sort_keys=True).encode()).hexdigest() if bundle else None
             stamp = {"id": rec["id"], "source": rec["source"], "revision": rec["revision"],
                      "directory": rec["directory"], "license": rec["license"], "files": hashes,
-                     "mode": "instruction-only; executable upstream files excluded"}
+                     "source_files": source_files, "git_blobs": git_blobs, "bundle_sha256": bundle_digest,
+                     "mode": "reviewed-source-bundle; downloaded scripts are data and are never executed during installation"}
             (folder / ".open-ass-source.json").write_text(json.dumps(stamp, indent=2) + "\n")
         for rec in records:
             (staging / rec["id"]).rename(dest / rec["id"])
@@ -311,7 +400,7 @@ def main():
                 print(rec["id"] + " <- " + rec["source"] + "@" + rec["revision"][:12] + "/" + rec["directory"])
         elif args.cmd == "install":
             names = install(selected(catalog, args.profile, args.skill))
-            print("Installed instruction-only skills: " + ", ".join(names))
+            print("Installed pinned skill bundles (source is not executed): " + ", ".join(names))
     except (SkillError, OSError, KeyError, TypeError, ValueError, json.JSONDecodeError, HTTPError, URLError) as exc:
         print("skills: " + str(exc), file=sys.stderr)
         sys.exit(1)
