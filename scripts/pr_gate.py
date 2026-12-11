@@ -38,7 +38,7 @@ VISUAL_EXTENSIONS = {
     ".ttf", ".otf", ".jsx", ".tsx", ".vue", ".svelte", ".astro", ".mdx",
 }
 VISUAL_SEGMENTS = {
-    "app", "pages", "components", "ui", "web", "website", "styles",
+    "app", "src", "pages", "components", "ui", "web", "website", "content", "copy", "sections", "styles",
     "assets", "public", "design-system", "tokens", "brand", "theme",
 }
 
@@ -209,13 +209,16 @@ def verify_current_head_review(repo, pull_number, head_sha, author, required_rev
 
 
 def validate_design_pr(pull, issue_number):
-    from product_quality import validate_design_task, verify_evidence
+    try:
+        from scripts import product_quality
+    except ImportError:
+        import product_quality
 
     repo = pull.get("base", {}).get("repo", {}).get("full_name")
     author = pull.get("user", {}).get("login")
     head_sha = pull.get("head", {}).get("sha")
     pull_number = pull.get("number")
-    if not repo or not author or not SHA40.fullmatch(str(head_sha)) or not pull_number:
+    if not repo or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) or not author or not SHA40.fullmatch(str(head_sha)) or not pull_number:
         raise GateError("pull request identity is incomplete")
     task_path = "design/tasks/" + str(issue_number) + ".json"
     evidence_path = "design/evidence/" + str(issue_number) + ".json"
@@ -238,7 +241,7 @@ def validate_design_pr(pull, issue_number):
     expected_issue = repo + "#" + str(issue_number)
     if task.get("canonical_issue") != expected_issue:
         raise GateError("design task canonical issue does not match this repository and issue")
-    validate_design_task(
+    product_quality.validate_design_task(
         task, expected_issue=issue_number, require_approved=True,
         source_reader=lambda path: git_show(tested_sha, path)
     )
@@ -273,7 +276,7 @@ def validate_design_pr(pull, issue_number):
             destination = evidence_root / path
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(payload)
-        verify_evidence(evidence, root=evidence_root, expected_head_sha=tested_sha, require_review=True)
+        product_quality.verify_evidence(evidence, root=evidence_root, expected_head_sha=tested_sha, require_review=True)
 
     current_review = verify_current_head_review(
         repo, pull_number, head_sha, author, reviewer
