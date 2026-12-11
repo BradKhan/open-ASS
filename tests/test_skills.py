@@ -49,11 +49,33 @@ def fixture():
 class SkillCatalogTests(unittest.TestCase):
     def test_real_catalog(self):
         catalog = skills.load()
-        self.assertGreaterEqual(len(catalog["skills"]), 15)
-        self.assertTrue({"core", "web", "security", "writing", "authoring"} <= set(catalog["profiles"]))
-        self.assertTrue({"impeccable", "design-taste-frontend", "web-design-guidelines",
-                         "vercel-react-best-practices", "humanizer", "skill-creator"} <=
-                        {x["id"] for x in catalog["skills"]})
+        self.assertGreaterEqual(len(catalog["skills"]), 30)
+        self.assertTrue({"core", "web", "security", "writing", "authoring",
+                         "design-research", "design-build", "design-critique",
+                         "design-domain-review", "design-motion", "design-qa"} <= set(catalog["profiles"]))
+        self.assertTrue({
+            "impeccable", "design-taste-frontend", "web-design-guidelines",
+            "vercel-react-best-practices", "humanizer", "skill-creator",
+            "refero-design", "ui-ux-pro-max", "frontend-design", "playwright-cli",
+            "emil-design-eng", "choreograph", "animation-performance",
+            "review-animations", "animation-vocabulary", "better-interface",
+            "better-accessibility", "better-layout", "better-writing",
+            "better-typography", "better-colors", "better-ui", "better-motion",
+            "viewport-audit"
+        } <= {x["id"] for x in catalog["skills"]})
+        taste = next(x for x in catalog["skills"] if x["id"] == "design-taste-frontend")
+        self.assertIn("scripts/*.mjs", taste["bundle"]["sources"][0]["include"])
+        adapter = next(x for x in catalog["skills"] if x["id"] == "web-design-guidelines")
+        self.assertEqual(adapter["source"], "BradKhan/open-ASS")
+        self.assertNotEqual(adapter["source"], "vercel-labs/agent-skills")
+
+    def test_design_profiles_route_by_responsibility(self):
+        catalog = skills.load()
+        self.assertEqual(set(catalog["profiles"]["design-research"]), {"refero-design", "ui-ux-pro-max"})
+        self.assertIn("design-taste-frontend", catalog["profiles"]["design-build"])
+        self.assertIn("impeccable", catalog["profiles"]["design-critique"])
+        self.assertIn("better-accessibility", catalog["profiles"]["design-domain-review"])
+        self.assertIn("playwright-cli", catalog["profiles"]["design-qa"])
 
     def test_selection_deduplicates_across_profiles_and_explicit_skills(self):
         catalog = skills.load()
