@@ -24,13 +24,13 @@ def verify_contracts():
     except ImportError as exc:
         raise RuntimeError('Install requirements-dev.txt') from exc
     required = ['AGENTS.md','PROJECT.md','ARCHITECTURE.md','POLICY.md',
-                'sops/fast.md','sops/standard.md','sops/critical.md',
+                'sops/fast.md','sops/standard.md','sops/critical.md','config/owners.json',
                 '.github/PULL_REQUEST_TEMPLATE.md','docs/architecture.md']
     for item in required:
         file = ROOT / item
         if not file.is_file() or not file.read_text().strip():
             fail('Required file missing or empty: '+item)
-    for kind in ('task','evidence','design-task','design-evidence'):
+    for kind in ('task','evidence','design-task','design-evidence','owners'):
         schema = json.loads((ROOT/'contracts'/f'{kind}.schema.json').read_text())
         fixture = json.loads((ROOT/'examples'/f'{kind}.json').read_text())
         jsonschema.Draft202012Validator.check_schema(schema)
