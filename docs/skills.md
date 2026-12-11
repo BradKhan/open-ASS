@@ -37,11 +37,13 @@ The runtime installer requires the exact Node/npm versions in integrations/desig
     python3 scripts/openass.py design taste --target http://localhost:3000
     python3 scripts/openass.py design tool impeccable --help
     python3 scripts/openass.py design tool uipro --help
-    python3 scripts/openass.py design capture --url http://localhost:3000 --task-id 42
+    python3 scripts/openass.py design tool playwright-cli --help
+    python3 scripts/openass.py design references fetch
     python3 scripts/openass.py design validate-task --task design/tasks/42.json --issue 42 --require-approved
+    python3 scripts/openass.py design capture --url https://preview.example --task-id 42
     python3 scripts/openass.py design validate-evidence --evidence design/evidence/42.json --require-review
 
-Taste's finish gate is invoked manually. Open ASS does not install Claude, Codex, Hermes, shell, or Git hooks on the user's behalf. Its local state remains in ignored .taste-skill/ directories. The capture command requires an owner-approved task and writes an evidence manifest at design/evidence/<issue>.json plus artifacts under design/evidence/<issue>/.
+Taste's finish gate is invoked manually. Open ASS does not install Claude, Codex, Hermes, shell, or Git hooks on the user's behalf. Its local state remains in ignored .taste-skill/ directories. Create and approve the task manifest before implementation or capture. The capture command requires that approved task and writes an evidence manifest at design/evidence/<issue>.json plus artifacts under design/evidence/<issue>/. Refero's live MCP is a separate connection. Vercel's guideline text remains reference-only and is fetched at its pinned Git revision into an ignored local cache.
 
 ## Security and provenance
 
