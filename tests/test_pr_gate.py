@@ -221,7 +221,7 @@ class VisualEvidenceGateTests(unittest.TestCase):
     def test_visual_pr_rejects_comment_without_explicit_approval(self):
         self.comment = dict(self.comment, body="I have read the proposal.")
         with patch.object(gate, "github_get_json", side_effect=self.api):
-            with self.assertRaisesRegex(gate.GateError, "explicit approval language"):
+            with self.assertRaisesRegex(gate.GateError, "exact task digest"):
                 gate.validate_design_pr(self.pull, 42)
 
     def test_visual_pr_rejects_missing_owner_approval(self):
