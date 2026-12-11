@@ -184,7 +184,7 @@ class VisualEvidenceGateTests(unittest.TestCase):
             "html_url": self.reference,
             "user": {"login": "project-owner"},
             "issue_url": "https://api.github.com/repos/example-org/example-project/issues/42",
-            "body": "Approved. Proceed with the scoped visual implementation.",
+            "body": "APPROVE DESIGN TASK. Proceed with the scoped visual implementation.",
             "created_at": "2026-12-11T10:00:00Z",
         }
         self.reviews = [{
