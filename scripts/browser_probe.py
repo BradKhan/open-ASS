@@ -1,75 +1,226 @@
 #!/usr/bin/env python3
-"""Actual headless Chromium + axe-core QA of a local HTML document.
+"""Responsive Chromium + axe evidence capture bound to an exact Git revision.
 
-Browser and axe-core are explicit optional dependencies; no remote script injection.
+This captures a supplied local HTML file or an already-running application URL.
+It never starts or executes the application itself.
 """
 import argparse
 import hashlib
 import json
 import re
+import struct
 import sys
 from pathlib import Path
 
-ROOT=Path(__file__).resolve().parents[1]
-class BrowserError(ValueError):pass
+ROOT = Path(__file__).resolve().parents[1]
+PNG = b"\x89PNG\r\n\x1a\n"
+DEFAULT_VIEWPORTS = (320, 390, 768, 1024, 1440)
 
-def probe(html,axe,out,head_sha,reviewer=None):
-    if not re.fullmatch("[a-f0-9]{40}",head_sha):
+
+class BrowserError(ValueError):
+    pass
+
+
+def png_dimensions(raw):
+    if not raw.startswith(PNG) or len(raw) < 24:
+        raise BrowserError("browser did not produce a valid PNG screenshot")
+    return struct.unpack(">II", raw[16:24])
+
+
+def probe(source, axe, out, head_sha, reviewer=None, viewports=DEFAULT_VIEWPORTS, task_id="manual"):
+    if not re.fullmatch(r"[a-f0-9]{40}", str(head_sha)):
         raise BrowserError("requires exact Git revision")
-    if not html.is_file() or not axe.is_file():
-        raise BrowserError("missing HTML or pinned local axe-core script")
+    if not isinstance(viewports, (tuple, list)) or tuple(viewports) != DEFAULT_VIEWPORTS:
+        raise BrowserError("required viewports are 320, 390, 768, 1024 and 1440")
+    axe = Path(axe)
+    if not axe.is_file() or axe.is_symlink():
+        raise BrowserError("missing pinned local axe-core script")
+    if not isinstance(task_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", task_id):
+        raise BrowserError("invalid task ID")
+    if isinstance(source, Path):
+        html = source
+        if not html.is_file() or html.is_symlink():
+            raise BrowserError("missing or symlinked HTML source")
+        target = html.resolve().as_uri()
+    else:
+        raw_source = str(source)
+        if raw_source.startswith(("https://", "http://")):
+            target = raw_source
+            html = None
+        else:
+            html = Path(raw_source)
+            if not html.is_file() or html.is_symlink():
+                raise BrowserError("source must be a local HTML file or HTTP(S) URL")
+            target = html.resolve().as_uri()
+    out = Path(out)
     if not out.resolve().is_relative_to(ROOT.resolve()) or out.is_symlink():
-        raise BrowserError("artifact directory escapes repository")
+        raise BrowserError("artifact directory escapes repository or is a symlink")
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as exc:
-        raise BrowserError("install optional playwright and browser binaries") from exc
-    out.mkdir(parents=True,exist_ok=True)
+        raise BrowserError("install requirements-dev.txt and Playwright Chromium") from exc
+    out.mkdir(parents=True, exist_ok=True)
+    console_errors, page_errors, failed_requests = [], [], []
+    checks, screenshots, violations, passes, incomplete = [], [], [], [], []
     with sync_playwright() as playwright:
-        browser=playwright.chromium.launch(headless=True)
-        page=browser.new_page(viewport={"width":1280,"height":800})
-        page.goto(html.resolve().as_uri(),wait_until="load",timeout=20000)
-        title=page.title()
-        headings=page.locator("h1").count()
-        page.screenshot(path=str(out/"screen.png"),full_page=True)
-        page.add_script_tag(content=axe.read_text(encoding="utf-8"))
-        result=page.evaluate("""async () => {
-          const report = await axe.run(document, {runOnly:{type:"tag",values:["wcag2a","wcag2aa"]}});
-          return {violations:report.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.length})),
-                  passes:report.passes.map(v=>v.id),incomplete:report.incomplete.map(v=>v.id)};
-        }""")
-        browser.close()
-    browser_result={"passed":bool(title and headings==1),"checks":[
-        {"title":title,"h1_count":headings,"url":html.name}]}
-    (out/"browser.json").write_text(json.dumps(browser_result,indent=2)+"\n")
-    (out/"accessibility.json").write_text(json.dumps(result,indent=2)+"\n")
-    artifacts=[]
-    for name,kind in (("screen.png","screenshot"),("browser.json","browser"),
-                      ("accessibility.json","accessibility")):
-        path=out/name
-        artifacts.append({"kind":kind,"path":path.relative_to(ROOT).as_posix(),
-                          "sha256":hashlib.sha256(path.read_bytes()).hexdigest()})
-    manifest={"head_sha":head_sha,"test_exit":0 if browser_result["passed"] and not result["violations"] else 1,
-              "artifacts":artifacts,
-              "copy_review":{"reviewed":bool(reviewer),"reviewer":reviewer or ""},
-              "note":"Reviewer is caller-supplied; this does not attest independent approval."}
-    (out/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")
-    return {"browser":browser_result,"accessibility":result,
-            "manifest":(out/"manifest.json").relative_to(ROOT).as_posix()}
+        browser = playwright.chromium.launch(headless=True)
+        context = browser.new_context(viewport={"width": DEFAULT_VIEWPORTS[0], "height": 900},
+                                      device_scale_factor=1, reduced_motion="no-preference")
+        page = context.new_page()
+        page.on("console", lambda message: console_errors.append(message.text[:1000])
+                if message.type == "error" else None)
+        page.on("pageerror", lambda error: page_errors.append(str(error)[:1000]))
+        page.on("requestfailed", lambda request: failed_requests.append({
+            "url": request.url[:1000], "failure": (request.failure or "")[:300]
+        }))
+        try:
+            page.goto(target, wait_until="networkidle", timeout=60000)
+            page.add_script_tag(path=str(axe.resolve()))
+            page.evaluate("document.fonts.ready.then(() => true)")
+            for width in DEFAULT_VIEWPORTS:
+                page.set_viewport_size({"width": width, "height": 900})
+                page.evaluate("window.scrollTo(0, 0)")
+                page.wait_for_timeout(250)
+                # Trigger lazy-loaded media before measuring and capturing.
+                page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                page.wait_for_timeout(250)
+                page.evaluate("window.scrollTo(0, 0)")
+                page.wait_for_timeout(100)
+                metrics = page.evaluate("""() => {
+                  const doc = document.documentElement, body = document.body;
+                  const images = [...document.images].map(i => ({
+                    src: i.currentSrc || i.src, complete: i.complete,
+                    naturalWidth: i.naturalWidth, naturalHeight: i.naturalHeight
+                  }));
+                  const fonts = [...document.fonts].map(f => ({
+                    family: f.family, weight: f.weight, style: f.style, status: f.status
+                  }));
+                  const documentWidth = Math.max(doc.scrollWidth, body ? body.scrollWidth : 0);
+                  return {
+                    title: document.title,
+                    h1_count: document.querySelectorAll('h1').length,
+                    viewport: window.innerWidth,
+                    viewport_height: window.innerHeight,
+                    document_width: documentWidth,
+                    horizontal_overflow: documentWidth > window.innerWidth + 1,
+                    broken_images: images.filter(i => i.complete && i.naturalWidth === 0).length,
+                    images,
+                    font_status: document.fonts.status,
+                    fonts,
+                    document_height: Math.max(doc.scrollHeight, body ? body.scrollHeight : 0)
+                  };
+                }""")
+                metrics["viewport"] = width
+                metrics["console_error_count"] = len(console_errors)
+                metrics["page_error_count"] = len(page_errors)
+                metrics["failed_request_count"] = len(failed_requests)
+                checks.append(metrics)
+                axe_result = page.evaluate("""async () => {
+                  const r = await axe.run(document, {runOnly: {type: 'tag', values: [
+                    'wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa'
+                  ]}});
+                  return {
+                    violations: r.violations.map(v => ({
+                      id: v.id, impact: v.impact, help: v.help,
+                      helpUrl: v.helpUrl, nodes: v.nodes.length
+                    })),
+                    passes: r.passes.map(v => v.id),
+                    incomplete: r.incomplete.map(v => v.id)
+                  };
+                }""")
+                violations.extend(dict(item, viewport=width) for item in axe_result["violations"])
+                passes.extend(dict(id=item, viewport=width) for item in axe_result["passes"])
+                incomplete.extend(dict(id=item, viewport=width) for item in axe_result["incomplete"])
+                image_name = f"viewport-{width}.png"
+                image_path = out / image_name
+                page.screenshot(path=str(image_path), full_page=True, animations="disabled")
+                raw = image_path.read_bytes()
+                image_width, image_height = png_dimensions(raw)
+                if image_width != width:
+                    raise BrowserError("captured screenshot width differs from requested viewport")
+                screenshots.append({
+                    "kind": "screenshot", "viewport": width, "width": image_width,
+                    "height": image_height, "path": image_path.relative_to(ROOT).as_posix(),
+                    "sha256": hashlib.sha256(raw).hexdigest()
+                })
+            # Respect and capture reduced-motion behavior as a separate observation.
+            page.emulate_media(reduced_motion="reduce")
+            page.set_viewport_size({"width": 1440, "height": 900})
+            page.wait_for_timeout(150)
+            reduced = page.evaluate("""() => ({
+              reduced_motion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+              title: document.title,
+              animations: [...document.getAnimations()].filter(a => a.playState === 'running').length
+            })""")
+        finally:
+            browser.close()
+    blockers = [v for v in violations if v.get("impact") in ("critical", "serious")]
+    browser_passed = bool(checks) and all(
+        x.get("title") and x.get("h1_count") == 1
+        and x.get("horizontal_overflow") is False and x.get("broken_images") == 0
+        for x in checks
+    ) and not page_errors and not failed_requests
+    browser_report = {
+        "passed": browser_passed, "target": target, "checks": checks,
+        "console_errors": console_errors, "page_errors": page_errors,
+        "failed_requests": failed_requests, "reduced_motion": reduced,
+        "notes": "Console errors are reported for review. Page errors, failed requests, horizontal overflow and broken images block."
+    }
+    accessibility_report = {
+        "violations": violations, "passes": passes, "incomplete": incomplete,
+        "blockers": len(blockers), "viewport_coverage": list(DEFAULT_VIEWPORTS),
+        "standard": "WCAG 2.2 AA axe-core tags"
+    }
+    browser_path, axe_path = out / "browser.json", out / "accessibility.json"
+    browser_path.write_text(json.dumps(browser_report, indent=2) + "\n", encoding="utf-8")
+    axe_path.write_text(json.dumps(accessibility_report, indent=2) + "\n", encoding="utf-8")
+    artifacts = [
+        {"kind": "browser", "path": browser_path.relative_to(ROOT).as_posix(),
+         "sha256": hashlib.sha256(browser_path.read_bytes()).hexdigest()},
+        {"kind": "accessibility", "path": axe_path.relative_to(ROOT).as_posix(),
+         "sha256": hashlib.sha256(axe_path.read_bytes()).hexdigest()},
+        *screenshots
+    ]
+    test_exit = 0 if browser_passed and not blockers else 1
+    manifest = {
+        "version": 1, "task_id": task_id, "head_sha": head_sha, "test_exit": test_exit,
+        "source_url": target, "viewports": list(DEFAULT_VIEWPORTS), "artifacts": artifacts,
+        "review": {
+            "reviewed": False, "reviewer": reviewer or "", "reviewed_sha": "",
+            "verdict": "pending", "reference_match": "not-reviewed",
+            "notes": "Browser capture does not constitute visual or independent review."
+        }
+    }
+    manifest_path = out / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    return {"browser": browser_report, "accessibility": accessibility_report,
+            "manifest": manifest_path.relative_to(ROOT).as_posix()}
+
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--html",required=True,type=Path)
-    p.add_argument("--axe-js",required=True,type=Path)
-    p.add_argument("--out",type=Path,default=ROOT/".openass/quality")
-    p.add_argument("--head-sha",required=True)
-    p.add_argument("--copy-reviewer")
-    a=p.parse_args()
+    p = argparse.ArgumentParser(description=__doc__)
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--html", type=Path)
+    source.add_argument("--url")
+    p.add_argument("--axe-js", type=Path, required=True)
+    p.add_argument("--out", type=Path, default=ROOT / ".openass/quality")
+    p.add_argument("--head-sha", required=True)
+    p.add_argument("--task-id", default="manual")
+    p.add_argument("--viewports", default="320,390,768,1024,1440")
+    a = p.parse_args()
     try:
-        report=probe(a.html,a.axe_js,a.out,a.head_sha,a.copy_reviewer)
-        print(json.dumps(report,indent=2))
-        if not report["browser"]["passed"] or report["accessibility"]["violations"]:
+        viewports = tuple(int(x) for x in a.viewports.split(","))
+        if viewports != DEFAULT_VIEWPORTS:
+            raise BrowserError("required viewports are 320,390,768,1024,1440")
+        report = probe(a.html if a.html else a.url, a.axe_js, a.out,
+                       a.head_sha, viewports=viewports, task_id=a.task_id)
+        print(json.dumps(report, indent=2))
+        if not report["browser"]["passed"] or report["accessibility"]["blockers"]:
             raise SystemExit(1)
-    except (BrowserError,ValueError,OSError) as e:
-        print("browser-probe: "+str(e),file=sys.stderr);raise SystemExit(1)
-if __name__=="__main__":main()
+    except (BrowserError, ValueError, OSError) as exc:
+        print("browser-probe: " + str(exc), file=sys.stderr)
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()
