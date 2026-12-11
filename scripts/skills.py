@@ -17,13 +17,14 @@ from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = "integrations/skills.lock.json"
-ALLOWED_EXT = {".md", ".txt", ".json", ".yaml", ".yml", ".toml"}
+ALLOWED_EXT = {".md", ".txt", ".json", ".yaml", ".yml", ".toml", ".mjs", ".js", ".cjs", ".py", ".css", ".scss", ".html", ".csv", ".svg", ".glsl", ".vert", ".frag", ".xml", ".ts", ".tsx", ".jsx", ".sh", ".cmd", ".ini", ".sql", ".graphql", ".gql", ".mdx", ".rst"}
+ALLOWED_NAMES = {"impeccable"}
 LICENSE_NAMES = {"LICENSE", "LICENSE.txt", "LICENSE.md", "COPYING", "COPYING.txt",
                  "COPYING.md", "NOTICE", "NOTICE.txt", "NOTICE.md"}
-MAX_FILES = 180
-MAX_FILE = 512_000
-MAX_SKILL = 4_000_000
-MAX_TREE = 8_000_000
+MAX_FILES = 1200
+MAX_FILE = 8_000_000
+MAX_SKILL = 48_000_000
+MAX_TREE = 100_000_000
 SHA = re.compile(r"^[0-9a-f]{40}$")
 IDENTIFIER = re.compile(r"^[a-z][a-z0-9-]{1,70}$")
 REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -128,44 +129,89 @@ def raw_url(record, path):
 
 
 def remote_files(record, fetch, cache):
+    """Resolve an explicit, pinned bundle into a bounded list of text files.
+
+    Upstream executable-mode files are installed as ordinary 0644 data. Nothing
+    in this function or install() executes a downloaded file.
+    """
     source_key = (record["source"], record["revision"])
     if source_key not in cache:
         tree = json.loads(fetch(github_url(record), MAX_TREE))
         if tree.get("truncated") or not isinstance(tree.get("tree"), list):
             raise SkillError("missing or truncated upstream tree: " + record["source"])
         cache[source_key] = tree["tree"]
-    prefix = "" if record["directory"] == "." else record["directory"] + "/"
+
+    bundle = record.get("bundle")
     found = []
-    for entry in cache[source_key]:
-        path = entry.get("path", "")
-        if not isinstance(path, str) or not path.startswith(prefix):
-            continue
-        relative = path[len(prefix):]
-        if not relative or "/" in relative and record["directory"] == ".":
-            continue  # A root-level SKILL.md is intentionally not expanded into the entire repo.
-        # Instruction-only installation: never package upstream scripts, build assets,
-        # large data bundles, or unrelated files just because they are text formats.
-        first = relative.split("/", 1)[0]
-        # Carry provenance and legal notices; never include scripts or executables.
-        is_license = "/" not in relative and relative in LICENSE_NAMES
-        if relative != "SKILL.md" and not is_license and ("/" not in relative or first not in ("reference", "references", "rules", "agents", "examples")):
-            continue
+    destinations = set()
+
+    def add_entry(path, relative, entry, allow_runtime):
         check_path(relative)
-        if entry.get("type") != "blob" or (Path(relative).suffix.lower() not in ALLOWED_EXT and not is_license):
-            continue
-        if entry.get("mode") != "100644":
-            continue  # Do not download symlinks or executable files.
-        if not SHA.fullmatch(str(entry.get("sha", ""))):
-            raise SkillError("upstream blob lacks a Git SHA")
+        if entry.get("type") != "blob":
+            raise SkillError("bundle selected a non-regular upstream entry: " + path)
+        mode = entry.get("mode")
+        if mode not in (("100644", "100755") if allow_runtime else ("100644",)):
+            raise SkillError("bundle selected a symlink, submodule or unsupported mode: " + path)
+        suffix = Path(relative).suffix.lower()
+        basename = Path(relative).name
+        is_license = basename in LICENSE_NAMES
+        if suffix not in ALLOWED_EXT and basename not in ALLOWED_NAMES and not is_license:
+            raise SkillError("bundle selected an unapproved file type: " + path)
+        expected = entry.get("sha", "")
+        if not SHA.fullmatch(str(expected)):
+            raise SkillError("upstream blob lacks a Git SHA: " + path)
         size = entry.get("size")
         if not isinstance(size, int) or size < 0 or size > MAX_FILE:
-            raise SkillError("upstream text file exceeds size limit: " + path)
-        found.append((path, relative, entry["sha"], size))
-    if not any(rel == "SKILL.md" for _, rel, _, _ in found):
-        raise SkillError("skill entrypoint missing: " + record["id"])
+            raise SkillError("upstream file exceeds size limit: " + path)
+        if relative in destinations:
+            raise SkillError("bundle destination collision: " + relative)
+        destinations.add(relative)
+        found.append((path, relative, expected, size, mode))
+
+    if bundle:
+        for source in bundle["sources"]:
+            directory = source["directory"]
+            prefix = "" if directory == "." else directory.rstrip("/") + "/"
+            destination = source.get("destination", ".")
+            destination_prefix = "" if destination in ("", ".") else destination.rstrip("/") + "/"
+            for entry in cache[source_key]:
+                path = entry.get("path", "")
+                if not isinstance(path, str) or not path.startswith(prefix):
+                    continue
+                relative_source = path[len(prefix):]
+                if not relative_source:
+                    continue
+                if not any(fnmatch.fnmatchcase(relative_source, pattern) for pattern in source["include"]):
+                    continue
+                if entry.get("type") == "tree":
+                    continue
+                add_entry(path, destination_prefix + relative_source, entry, True)
+        if not any(destination == "SKILL.md" for _, destination, _, _, _ in found):
+            raise SkillError("bundle entrypoint missing at bundle root: " + record["id"])
+    else:
+        prefix = "" if record["directory"] == "." else record["directory"].rstrip("/") + "/"
+        for entry in cache[source_key]:
+            path = entry.get("path", "")
+            if not isinstance(path, str) or not path.startswith(prefix):
+                continue
+            relative = path[len(prefix):]
+            if not relative or ("/" in relative and record["directory"] == "."):
+                continue
+            first = relative.split("/", 1)[0]
+            is_license = "/" not in relative and relative in LICENSE_NAMES
+            if relative != "SKILL.md" and not is_license and (
+                "/" not in relative or first not in ("reference", "references", "rules", "agents", "examples")
+            ):
+                continue
+            if entry.get("type") != "blob":
+                continue
+            add_entry(path, relative, entry, False)
+        if not any(destination == "SKILL.md" for _, destination, _, _, _ in found):
+            raise SkillError("skill entrypoint missing: " + record["id"])
+
     if len(found) > MAX_FILES or sum(item[3] for item in found) > MAX_SKILL:
         raise SkillError("skill bundle exceeds size limits: " + record["id"])
-    return sorted(found)
+    return sorted(found, key=lambda item: item[1])
 
 
 def inspect_skill(content, skill_id):
@@ -218,16 +264,30 @@ def audit(root=ROOT):
             continue
         stamp = folder / ".open-ass-source.json"
         if not stamp.exists():
-            continue  # Local first-party or unmanaged skills are not overwritten.
+            continue  # First-party skills are not managed or overwritten by the installer.
         record = json.loads(stamp.read_text(encoding="utf-8"))
         if record.get("id") != folder.name or not SHA.fullmatch(str(record.get("revision", ""))):
             raise SkillError("invalid installed skill provenance: " + folder.name)
         matching = current.get(folder.name)
         if matching is None or any(record.get(field) != matching[field] for field in ("source", "revision", "directory")):
             raise SkillError("installed skill does not match pinned catalog: " + folder.name)
+        bundle = matching.get("bundle")
+        bundle_digest = hashlib.sha256(json.dumps(bundle, sort_keys=True).encode()).hexdigest() if bundle else None
+        if record.get("bundle_sha256") != bundle_digest:
+            raise SkillError("installed bundle scope does not match pinned catalog: " + folder.name)
         files = record.get("files")
+        source_files = record.get("source_files")
+        git_blobs = record.get("git_blobs")
+        source_modes = record.get("source_modes")
         if not isinstance(files, dict) or "SKILL.md" not in files:
             raise SkillError("invalid installed skill file registry: " + folder.name)
+        for mapping in (source_files, git_blobs, source_modes):
+            if not isinstance(mapping, dict) or set(mapping) != set(files):
+                raise SkillError("installed source provenance is incomplete: " + folder.name)
+        if any(not SHA.fullmatch(str(x)) for x in git_blobs.values()):
+            raise SkillError("installed Git blob provenance is invalid: " + folder.name)
+        if any(x not in ("100644", "100755") for x in source_modes.values()):
+            raise SkillError("installed source mode provenance is invalid: " + folder.name)
         actual = set()
         for actual_file in folder.rglob("*"):
             if actual_file.is_symlink():
@@ -241,8 +301,13 @@ def audit(root=ROOT):
             target = (folder / path).resolve()
             if not target.is_relative_to(folder.resolve()) or not target.is_file():
                 raise SkillError("installed file missing or unsafe: " + folder.name + "/" + path)
-            if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+            if target.stat().st_mode & 0o111:
+                raise SkillError("installed skill data must not be executable: " + folder.name + "/" + path)
+            payload = target.read_bytes()
+            if hashlib.sha256(payload).hexdigest() != digest:
                 raise SkillError("installed skill modified: " + folder.name + "/" + path)
+            if blob_sha(payload) != git_blobs[path]:
+                raise SkillError("installed upstream Git blob no longer matches: " + folder.name + "/" + path)
         results.append(folder.name)
     return results
 
@@ -265,21 +330,38 @@ def install(records, root=ROOT, fetch=fetch_bytes):
             rows = remote_files(rec, fetch, cache)
             folder = staging / rec["id"]
             folder.mkdir()
-            hashes = {}
-            for source, relative, expected, size in rows:
+            hashes, source_files, git_blobs, source_modes = {}, {}, {}, {}
+            for source, relative, expected, size, mode in rows:
                 payload = fetch(raw_url(rec, source), MAX_FILE)
                 if len(payload) != size or blob_sha(payload) != expected:
                     raise SkillError("download failed Git blob verification: " + source)
+                try:
+                    decoded = payload.decode("utf-8")
+                except UnicodeDecodeError as exc:
+                    raise SkillError("selected runtime asset is not UTF-8 text: " + source) from exc
+                if "\x00" in decoded:
+                    raise SkillError("selected runtime asset contains binary NUL bytes: " + source)
                 if relative == "SKILL.md":
                     inspect_skill(payload, rec["id"])
                 path = folder / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(payload)
+                path.chmod(0o644)  # Upstream executable mode is provenance only, never installed as executable.
                 hashes[relative] = hashlib.sha256(payload).hexdigest()
-            stamp = {"id": rec["id"], "source": rec["source"], "revision": rec["revision"],
-                     "directory": rec["directory"], "license": rec["license"], "files": hashes,
-                     "mode": "instruction-only; executable upstream files excluded"}
-            (folder / ".open-ass-source.json").write_text(json.dumps(stamp, indent=2) + "\n")
+                source_files[relative] = source
+                git_blobs[relative] = expected
+                source_modes[relative] = mode
+            bundle = rec.get("bundle")
+            bundle_digest = hashlib.sha256(json.dumps(bundle, sort_keys=True).encode()).hexdigest() if bundle else None
+            stamp = {
+                "id": rec["id"], "source": rec["source"], "revision": rec["revision"],
+                "directory": rec["directory"], "license": rec["license"], "files": hashes,
+                "source_files": source_files, "git_blobs": git_blobs, "source_modes": source_modes,
+                "bundle_sha256": bundle_digest,
+                "mode": "pinned text-and-runtime-source bundle; files installed non-executable; no install-time execution"
+            }
+            (folder / ".open-ass-source.json").write_text(json.dumps(stamp, indent=2) + "\n", encoding="utf-8")
+        # All downloads and validations complete before any managed skill is made visible.
         for rec in records:
             (staging / rec["id"]).rename(dest / rec["id"])
     return [rec["id"] for rec in records]
@@ -311,7 +393,7 @@ def main():
                 print(rec["id"] + " <- " + rec["source"] + "@" + rec["revision"][:12] + "/" + rec["directory"])
         elif args.cmd == "install":
             names = install(selected(catalog, args.profile, args.skill))
-            print("Installed instruction-only skills: " + ", ".join(names))
+            print("Installed pinned skill bundles as non-executable data; runtime dependencies remain separate: " + ", ".join(names))
     except (SkillError, OSError, KeyError, TypeError, ValueError, json.JSONDecodeError, HTTPError, URLError) as exc:
         print("skills: " + str(exc), file=sys.stderr)
         sys.exit(1)
