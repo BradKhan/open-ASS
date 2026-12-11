@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read-only PR policy gate. Visual PR evidence is inspected as Git data, never executed."""
 import argparse
+import datetime
 import json
 import os
 import re
@@ -166,7 +167,26 @@ def github_get_json(path):
         raise GateError("GitHub verification returned invalid JSON") from exc
 
 
-def verify_owner_approval(repo, issue_number, task):
+def _timestamp(value):
+    if not isinstance(value, str) or not value:
+        raise GateError("missing approval timestamp")
+    try:
+        parsed = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise GateError("invalid approval timestamp") from exc
+    if parsed.tzinfo is None:
+        raise GateError("approval timestamp must include a timezone")
+    return parsed.astimezone(datetime.timezone.utc)
+
+
+def git_commit_time(revision):
+    result = subprocess.run(["git", "show", "-s", "--format=%cI", revision], cwd=ROOT, capture_output=True, text=True)
+    if result.returncode:
+        raise GateError("cannot read tested commit timestamp")
+    return _timestamp(result.stdout.strip())
+
+
+def verify_owner_approval(repo, issue_number, task, tested_sha):
     approval = task.get("approval", {})
     reference = approval.get("reference", "")
     match = COMMENT_URL.fullmatch(reference)
@@ -175,16 +195,33 @@ def verify_owner_approval(repo, issue_number, task):
     ref_repo, ref_issue, comment_id = match.groups()
     if ref_repo.lower() != repo.lower() or int(ref_issue) != issue_number:
         raise GateError("owner approval comment does not belong to the PR's canonical issue")
+    owners_path = ROOT / "config" / "owners.json"
+    try:
+        owners = json.loads(owners_path.read_text(encoding="utf-8")).get("github_logins", [])
+    except (OSError, ValueError) as exc:
+        raise GateError("configured repository owner allowlist is missing or invalid") from exc
+    authorized = {str(login).lower() for login in owners}
+    if not authorized:
+        raise GateError("configure config/owners.json with authorized GitHub owner logins before visual PRs")
+    approver = str(approval.get("approver", "")).lower()
+    if approver not in authorized:
+        raise GateError("task approver is not in the trusted repository owner allowlist")
     comment = github_get_json("/repos/" + repo + "/issues/comments/" + comment_id)
     if comment.get("html_url") != reference:
         raise GateError("owner approval comment URL does not match the task manifest")
-    if comment.get("user", {}).get("login", "").lower() != approval.get("approver", "").lower():
+    if comment.get("user", {}).get("login", "").lower() != approver:
         raise GateError("owner approval author does not match the task manifest")
-    if not str(comment.get("body", "")).strip():
-        raise GateError("owner approval comment is empty")
+    if not re.search(r"(?i)\\b(approved?|go ahead|proceed|accepted|continue)\\b", str(comment.get("body", ""))):
+        raise GateError("owner approval comment must contain explicit approval language")
     if not str(comment.get("issue_url", "")).endswith("/issues/" + str(issue_number)):
         raise GateError("owner approval comment is attached to a different issue")
-    return {"approver": approval["approver"], "comment": reference}
+    comment_time = _timestamp(comment.get("created_at"))
+    recorded_time = _timestamp(approval.get("approved_at"))
+    if comment_time != recorded_time:
+        raise GateError("task approval timestamp must match the linked GitHub comment")
+    if comment_time > git_commit_time(tested_sha):
+        raise GateError("owner approval must precede the tested implementation commit")
+    return {"approver": approval["approver"], "comment": reference, "approved_at": comment_time.isoformat()}
 
 
 def verify_current_head_review(repo, pull_number, head_sha, author, required_reviewer):
@@ -245,7 +282,7 @@ def validate_design_pr(pull, issue_number):
         task, expected_issue=issue_number, require_approved=True,
         source_reader=lambda path: git_show(tested_sha, path)
     )
-    owner_approval = verify_owner_approval(repo, issue_number, task)
+    owner_approval = verify_owner_approval(repo, issue_number, task, tested_sha)
 
     if evidence.get("task_id") != str(issue_number):
         raise GateError("evidence task ID does not match the canonical issue")
