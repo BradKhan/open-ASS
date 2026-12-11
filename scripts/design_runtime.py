@@ -38,12 +38,12 @@ def run(command, *, cwd=ROOT, env=None, capture=False):
     return result
 
 
-def repo_path(value, label="runtime path"):
+def repo_path(value, label="runtime path", allow_final_symlink=False):
     relative = Path(value)
     if relative.is_absolute() or any(part in ("", ".", "..") for part in relative.parts):
         raise RuntimeErrorDetail(label + " must be a confined relative path")
     path = ROOT / relative
-    current = path
+    current = path.parent if allow_final_symlink else path
     while current != ROOT and current != current.parent:
         if current.is_symlink():
             raise RuntimeErrorDetail(label + " contains a symlink: " + str(current.relative_to(ROOT)))
@@ -143,10 +143,10 @@ def doctor(as_json=False):
         actual = package_version(runtime, name)
         checks.append({"name": "npm:" + name, "ok": actual == expected, "expected": expected, "actual": actual or "missing"})
     binaries = {
-        "impeccable": repo_path(lock["paths"]["impeccable"], "Impeccable executable"),
-        "uipro": repo_path(lock["paths"]["uipro"], "UI/UX Pro Max executable"),
-        "playwright-cli": repo_path(lock["paths"]["playwright_cli"], "Playwright CLI executable"),
-        "playwright": repo_path(lock["paths"]["playwright"], "Playwright executable"),
+        "impeccable": repo_path(lock["paths"]["impeccable"], "Impeccable executable", allow_final_symlink=True),
+        "uipro": repo_path(lock["paths"]["uipro"], "UI/UX Pro Max executable", allow_final_symlink=True),
+        "playwright-cli": repo_path(lock["paths"]["playwright_cli"], "Playwright CLI executable", allow_final_symlink=True),
+        "playwright": repo_path(lock["paths"]["playwright"], "Playwright executable", allow_final_symlink=True),
         "axe-core": repo_path(lock["paths"]["axe"], "axe-core script"),
     }
     for name, path in binaries.items():
