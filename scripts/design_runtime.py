@@ -124,10 +124,10 @@ def doctor(as_json=False):
         actual = package_version(runtime, name)
         checks.append({"name": "npm:" + name, "ok": actual == expected, "expected": expected, "actual": actual or "missing"})
     binaries = {
-        "impeccable": runtime / lock["paths"]["impeccable"],
-        "uipro": runtime / lock["paths"]["uipro"],
-        "playwright-cli": runtime / lock["paths"]["playwright_cli"],
-        "playwright": runtime / lock["paths"]["playwright"],
+        "impeccable": ROOT / lock["paths"]["impeccable"],
+        "uipro": ROOT / lock["paths"]["uipro"],
+        "playwright-cli": ROOT / lock["paths"]["playwright_cli"],
+        "playwright": ROOT / lock["paths"]["playwright"],
         "axe-core": ROOT / lock["paths"]["axe"],
     }
     for name, path in binaries.items():
@@ -154,7 +154,6 @@ def doctor(as_json=False):
     for key in ("entrypoint", "consistency", "copy_lint", "layout", "performance", "screenshot"):
         path = taste_dir / lock["taste"][key]
         checks.append({"name": "taste:" + key, "ok": path.is_file(), "expected": str(path.relative_to(ROOT)), "actual": "present" if path.is_file() else "missing"})
-    checks.append({"name": "refero-mcp", "ok": True, "expected": "separately configured MCP", "actual": "not installed by this runtime; connection must be verified by the harness"})
 
     missing = [item for item in checks if not item["ok"]]
     report = {"status": "ready" if not missing else "incomplete", "checks": checks, "missing": [item["name"] for item in missing]}
@@ -221,7 +220,9 @@ def install_runtime():
     run(pip)
     print("Downloading Playwright Chromium. This step runs only because install-runtime was explicitly invoked.")
     run([str(pyvenv), "-m", "playwright", "install", "chromium"])
-    return doctor()
+    doctor()
+    print("Runtime installation complete. Install the pinned skill bundles separately with the design profiles in docs/skills.md.")
+    return 0
 
 
 def main(argv=None):
