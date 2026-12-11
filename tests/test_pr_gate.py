@@ -97,8 +97,11 @@ class VisualEvidenceGateTests(unittest.TestCase):
                 "approver": "project-owner",
                 "reference": self.reference,
                 "approved_at": "2026-12-11T10:00:00Z",
+                "task_sha256": "",
             },
         }
+        task["approval"]["task_sha256"] = quality.design_task_digest(task)
+        self.task_digest = task["approval"]["task_sha256"]
         (self.root / "design/tasks/42.json").write_text(json.dumps(task, indent=2) + "\n")
         git(self.root, "add", ".")
         git(self.root, "commit", "-qm", "approved design task")
@@ -184,7 +187,7 @@ class VisualEvidenceGateTests(unittest.TestCase):
             "html_url": self.reference,
             "user": {"login": "project-owner"},
             "issue_url": "https://api.github.com/repos/example-org/example-project/issues/42",
-            "body": "APPROVE DESIGN TASK. Proceed with the scoped visual implementation.",
+            "body": "APPROVE DESIGN TASK " + self.task_digest,
             "created_at": "2026-12-11T10:00:00Z",
         }
         self.reviews = [{
