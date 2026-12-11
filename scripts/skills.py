@@ -12,6 +12,7 @@ import json
 import re
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import urllib.parse
 import urllib.request
 from urllib.error import HTTPError, URLError
@@ -19,13 +20,14 @@ from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = "integrations/skills.lock.json"
-ALLOWED_EXT = {".md", ".txt", ".json", ".yaml", ".yml", ".toml", ".mjs", ".js", ".cjs", ".py", ".css", ".scss", ".html", ".csv", ".svg", ".glsl", ".vert", ".frag", ".xml", ".ts", ".tsx", ".jsx", ".sh", ".cmd", ".ini", ".sql", ".graphql", ".gql", ".mdx", ".rst"}
+ALLOWED_EXT = {".md", ".txt", ".json", ".yaml", ".yml", ".toml", ".mjs", ".js", ".cjs", ".py", ".css", ".scss", ".html", ".csv", ".svg", ".glsl", ".vert", ".frag", ".xml", ".ts", ".tsx", ".jsx", ".sh", ".cmd", ".ini", ".sql", ".graphql", ".gql", ".mdx", ".rst", ".png", ".jpg", ".jpeg", ".webp"}
 ALLOWED_NAMES = {"impeccable", "VERSION"}
 LICENSE_NAMES = {"LICENSE", "LICENSE.txt", "LICENSE.md", "COPYING", "COPYING.txt",
                  "COPYING.md", "NOTICE", "NOTICE.txt", "NOTICE.md"}
-MAX_FILES = 1200
+MAX_FILES = 2200
 MAX_FILE = 8_000_000
 MAX_SKILL = 48_000_000
+BINARY_EXT = {".png", ".jpg", ".jpeg", ".webp"}
 MAX_TREE = 100_000_000
 SHA = re.compile(r"^[0-9a-f]{40}$")
 IDENTIFIER = re.compile(r"^[a-z][a-z0-9-]{1,70}$")
@@ -400,26 +402,40 @@ def install(records, root=ROOT, fetch=fetch_bytes):
             folder = staging / rec["id"]
             folder.mkdir()
             hashes, source_files, git_blobs, source_modes = {}, {}, {}, {}
-            for source, relative, expected, size, mode in rows:
+            def download(row):
+                source, relative, expected, size, mode = row
                 payload = fetch(raw_url(rec, source), MAX_FILE)
                 if len(payload) != size or blob_sha(payload) != expected:
                     raise SkillError("download failed Git blob verification: " + source)
-                try:
-                    decoded = payload.decode("utf-8")
-                except UnicodeDecodeError as exc:
-                    raise SkillError("selected runtime asset is not UTF-8 text: " + source) from exc
-                if "\x00" in decoded:
-                    raise SkillError("selected runtime asset contains binary NUL bytes: " + source)
+                if Path(relative).suffix.lower() not in BINARY_EXT:
+                    try:
+                        decoded = payload.decode("utf-8")
+                    except UnicodeDecodeError as exc:
+                        raise SkillError("selected runtime asset is not UTF-8 text: " + source) from exc
+                    if "\x00" in decoded:
+                        raise SkillError("selected runtime asset contains binary NUL bytes: " + source)
                 if relative == "SKILL.md":
                     inspect_skill(payload, rec["id"])
-                path = folder / relative
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(payload)
-                path.chmod(0o644)  # Upstream executable mode is provenance only, never installed as executable.
-                hashes[relative] = hashlib.sha256(payload).hexdigest()
-                source_files[relative] = source
-                git_blobs[relative] = expected
-                source_modes[relative] = mode
+                return row, payload
+
+            # Bounded parallel downloads keep large, fully pinned source bundles practical.
+            with ThreadPoolExecutor(max_workers=4) as executor:
+                futures = [executor.submit(download, row) for row in rows]
+                try:
+                    for future in as_completed(futures):
+                        (source, relative, expected, size, mode), payload = future.result()
+                        path = folder / relative
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_bytes(payload)
+                        path.chmod(0o644)  # Upstream executable mode is provenance only, never installed as executable.
+                        hashes[relative] = hashlib.sha256(payload).hexdigest()
+                        source_files[relative] = source
+                        git_blobs[relative] = expected
+                        source_modes[relative] = mode
+                except Exception:
+                    for future in futures:
+                        future.cancel()
+                    raise
             bundle = rec.get("bundle")
             bundle_digest = hashlib.sha256(json.dumps(bundle, sort_keys=True).encode()).hexdigest() if bundle else None
             stamp = {
