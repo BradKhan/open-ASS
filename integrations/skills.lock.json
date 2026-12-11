@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Pinned, instruction-only external Agent Skills. Installing does not execute upstream scripts.",
+  "description": "Pinned Agent Skill source bundles, references and reviewed runtime assets. Installation verifies provenance and writes files as non-executable data.",
   "profiles": {
     "core": [
       "systematic-debugging",
