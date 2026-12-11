@@ -18,11 +18,11 @@ jobs:
         run: |
           python3 -m pip install --disable-pip-version-check -r requirements-dev.txt
           python3 -m playwright install --with-deps chromium
+          AXE_VERSION="$(python3 -c 'import json; print(json.load(open("integrations/design-runtime.lock.json"))["npm"]["axe_core"])')"
           mkdir -p /tmp/openass-axe
           cd /tmp/openass-axe
           npm init -y >/dev/null
-          AXE_VERSION="$(python3 -c 'import json; print(json.load(open("integrations/design-runtime.lock.json"))["npm"]["axe_core"])')"
-          npm install --no-save --package-lock=false "axe-core@$AXE_VERSION"
+          npm install --ignore-scripts --no-audit --no-fund --no-save --package-lock=false "axe-core@$AXE_VERSION"
       - name: Test real Chromium and axe against valid and invalid fixtures
         run: |
           python3 - <<'PY'
