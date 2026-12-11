@@ -324,7 +324,7 @@ def verify_evidence(document, root=ROOT, expected_head_sha=None, require_review=
         if not isinstance(review.get("notes"), str) or len(review["notes"].strip()) < 20:
             raise QualityError("visual review needs substantive notes")
     return {"status": "evidence-validated", "head_sha": head, "viewports": list(DEFAULT_VIEWPORTS),
-            "screenshots": len(screenshots), "axe_blockers": len(blockers),
+            "screenshots": len(screenshots), "artifacts": len(artifacts), "axe_blockers": len(blockers),
             "review": "record-validated" if require_review else "not-required-for-fixture"}
 
 

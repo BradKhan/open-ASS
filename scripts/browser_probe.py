@@ -65,7 +65,7 @@ def _local_server(html):
     return server, thread, target
 
 
-def probe(source, axe, out, head_sha, reviewer=None, viewports=DEFAULT_VIEWPORTS, task_id="manual"):
+def probe(source, axe, out, head_sha, viewports=DEFAULT_VIEWPORTS, task_id="manual"):
     if not re.fullmatch(r"[a-f0-9]{40}", str(head_sha)):
         raise BrowserError("requires exact Git revision")
     current = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=False)
@@ -266,7 +266,6 @@ def main():
     p.add_argument("--out", type=Path, default=ROOT / ".openass/quality")
     p.add_argument("--head-sha", required=True)
     p.add_argument("--task-id", default="manual")
-    p.add_argument("--reviewer", default="")
     p.add_argument("--viewports", default="320,390,768,1024,1440")
     a = p.parse_args()
     try:
@@ -274,7 +273,7 @@ def main():
         if viewports != DEFAULT_VIEWPORTS:
             raise BrowserError("required viewports are 320,390,768,1024,1440")
         report = probe(a.html if a.html else a.url, a.axe_js, a.out,
-                       a.head_sha, reviewer=a.reviewer, viewports=viewports, task_id=a.task_id)
+                       a.head_sha, viewports=viewports, task_id=a.task_id)
         print(json.dumps(report, indent=2))
         if not report["browser"]["passed"] or report["accessibility"]["blockers"]:
             raise SystemExit(1)

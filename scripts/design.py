@@ -67,6 +67,11 @@ def check_contracts():
         fixture = read_json("examples/" + kind + ".json")
         jsonschema.Draft202012Validator.check_schema(schema)
         jsonschema.validate(fixture, schema, format_checker=jsonschema.FormatChecker())
+        if kind == "owners":
+            jsonschema.validate(
+                read_json("config/owners.json"), schema,
+                format_checker=jsonschema.FormatChecker()
+            )
     references = read_json("integrations/design-references.json")
     if references.get("version") != 1 or not isinstance(references.get("references"), list):
         raise DesignError("invalid reference lock")

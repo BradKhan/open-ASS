@@ -205,6 +205,7 @@ class QualityTests(unittest.TestCase):
             result = q.verify_evidence(document, root=root, expected_head_sha="a" * 40, require_review=False)
             self.assertEqual(result["status"], "evidence-validated")
             self.assertEqual(result["screenshots"], 5)
+            self.assertEqual(result["artifacts"], 7)
 
     def test_review_is_bound_to_exact_tested_sha(self):
         with tempfile.TemporaryDirectory() as temp:

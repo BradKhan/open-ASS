@@ -35,6 +35,9 @@ def verify_contracts():
         fixture = json.loads((ROOT/'examples'/f'{kind}.json').read_text())
         jsonschema.Draft202012Validator.check_schema(schema)
         jsonschema.validate(fixture,schema,format_checker=jsonschema.FormatChecker())
+        if kind == 'owners':
+            owner_config=json.loads((ROOT/'config/owners.json').read_text())
+            jsonschema.validate(owner_config,schema,format_checker=jsonschema.FormatChecker())
     run([sys.executable, 'scripts/context.py', 'check'], 'ICM context routing')
     run([sys.executable, 'scripts/skills.py', 'check'], 'pinned skill catalog')
     run([sys.executable, 'scripts/design.py', 'check'], 'design workflow contracts and runtime lock')

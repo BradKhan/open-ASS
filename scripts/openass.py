@@ -57,7 +57,8 @@ def main():
                 if name == "design.py":
                     args = ["check"]
                 result = max(result, run(name, args))
-            result = max(result, run("design.py", ["doctor"]))
+            # The design runtime is optional. Its dedicated doctor reports missing
+            # dependencies without making the general framework doctor fail.
             result = max(result, hook("status"))
             return result
         if args.command == "hooks":

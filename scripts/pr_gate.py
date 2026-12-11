@@ -197,10 +197,16 @@ def verify_owner_approval(repo, issue_number, task, tested_sha):
         raise GateError("owner approval comment does not belong to the PR's canonical issue")
     owners_path = ROOT / "config" / "owners.json"
     try:
-        owners = json.loads(owners_path.read_text(encoding="utf-8")).get("github_logins", [])
+        owner_config = json.loads(owners_path.read_text(encoding="utf-8"))
+        owners = owner_config.get("github_logins") if isinstance(owner_config, dict) else None
     except (OSError, ValueError) as exc:
         raise GateError("configured repository owner allowlist is missing or invalid") from exc
-    authorized = {str(login).lower() for login in owners}
+    if (not isinstance(owner_config, dict) or owner_config.get("version") != 1
+            or not isinstance(owners, list)
+            or any(not isinstance(login, str) or not re.fullmatch(r"[A-Za-z0-9-]{1,39}", login) for login in owners)
+            or len(owners) != len(set(owners))):
+        raise GateError("configured repository owner allowlist is missing or invalid")
+    authorized = {login.lower() for login in owners}
     if not authorized:
         raise GateError("configure config/owners.json with authorized GitHub owner logins before visual PRs")
     approver = str(approval.get("approver", "")).lower()
@@ -211,7 +217,7 @@ def verify_owner_approval(repo, issue_number, task, tested_sha):
         raise GateError("owner approval comment URL does not match the task manifest")
     if comment.get("user", {}).get("login", "").lower() != approver:
         raise GateError("owner approval author does not match the task manifest")
-    if not re.search(r"(?i)\\b(approved?|go ahead|proceed|accepted|continue)\\b", str(comment.get("body", ""))):
+    if not re.search(r"(?i)\b(approved?|go ahead|proceed|accepted|continue)\b", str(comment.get("body", ""))):
         raise GateError("owner approval comment must contain explicit approval language")
     if not str(comment.get("issue_url", "")).endswith("/issues/" + str(issue_number)):
         raise GateError("owner approval comment is attached to a different issue")

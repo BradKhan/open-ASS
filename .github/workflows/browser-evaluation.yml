@@ -16,12 +16,13 @@ jobs:
           persist-credentials: false
       - name: Install pinned browser tools
         run: |
-          python3 -m pip install --disable-pip-version-check -r requirements-dev.txt playwright==1.60.0
+          python3 -m pip install --disable-pip-version-check -r requirements-dev.txt
           python3 -m playwright install --with-deps chromium
           mkdir -p /tmp/openass-axe
           cd /tmp/openass-axe
           npm init -y >/dev/null
-          npm install --no-save --package-lock=false axe-core@4.10.3
+          AXE_VERSION="$(python3 -c 'import json; print(json.load(open("integrations/design-runtime.lock.json"))["npm"]["axe_core"])')"
+          npm install --no-save --package-lock=false "axe-core@$AXE_VERSION"
       - name: Test real Chromium and axe against valid and invalid fixtures
         run: |
           python3 - <<'PY'
@@ -31,10 +32,10 @@ jobs:
           root=Path.cwd()
           axe=Path("/tmp/openass-axe/node_modules/axe-core/axe.min.js")
           head=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
-          valid=browser_probe.probe(root/"tests/fixtures/valid-page.html",axe,root/".openass/valid",head,"fixture-reviewer")
+          valid=browser_probe.probe(root/"tests/fixtures/valid-page.html",axe,root/".openass/valid",head)
           assert valid["browser"]["passed"] and not valid["accessibility"]["violations"],valid
           manifest=json.loads((root/valid["manifest"]).read_text())
-          assert product_quality.verify_evidence(manifest,root)["status"]=="evidence-validated"
+          assert product_quality.verify_evidence(manifest,root,require_review=False)["status"]=="evidence-validated"
           invalid=browser_probe.probe(root/"tests/fixtures/invalid-page.html",axe,root/".openass/invalid",head)
           assert invalid["accessibility"]["violations"],invalid
           print("Chromium and axe: valid fixture passed, defective fixture failed")

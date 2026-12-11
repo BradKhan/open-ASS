@@ -60,6 +60,10 @@ class VisualEvidenceGateTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
+        (self.root / "config").mkdir()
+        (self.root / "config/owners.json").write_text(
+            json.dumps({"version": 1, "github_logins": ["project-owner"]}) + "\\n"
+        )
         git(self.root, "init", "-q")
         git(self.root, "config", "user.email", "test@example.invalid")
         git(self.root, "config", "user.name", "Test Author")
@@ -210,6 +214,12 @@ class VisualEvidenceGateTests(unittest.TestCase):
         self.assertEqual(result["tested_sha"], self.tested_sha)
         self.assertEqual(result["pr_head_sha"], self.head_sha)
         self.assertEqual(result["artifacts"], 7)
+
+    def test_visual_pr_rejects_comment_without_explicit_approval(self):
+        self.comment = dict(self.comment, body="I have read the proposal.")
+        with patch.object(gate, "github_get_json", side_effect=self.api):
+            with self.assertRaisesRegex(gate.GateError, "explicit approval language"):
+                gate.validate_design_pr(self.pull, 42)
 
     def test_visual_pr_rejects_missing_owner_approval(self):
         self.comment = dict(self.comment, user={"login": "unrelated-user"})
