@@ -151,8 +151,13 @@ def fetch_bytes(url, limit):
                 raise SkillError("unsafe download redirect")
             return super().redirect_request(request, fp, code, msg, headers, newurl)
     opener = urllib.request.build_opener(StrictRedirect)
-    with opener.open(req, timeout=25) as res:
-        data = res.read(limit + 1)
+    try:
+        with opener.open(req, timeout=25) as res:
+            data = res.read(limit + 1)
+    except HTTPError as exc:
+        raise SkillError("HTTP " + str(exc.code) + " fetching pinned source: " + url) from exc
+    except URLError as exc:
+        raise SkillError("network error fetching pinned source: " + url + " (" + str(exc.reason) + ")") from exc
     if len(data) > limit:
         raise SkillError("download exceeds size limit")
     return data
