@@ -148,6 +148,10 @@ class SkillInstallerTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def write_catalog(self):
+        path = self.root / "integrations" / "skills.lock.json"
+        path.write_text(json.dumps(self.catalog))
+
     def test_installer_uses_pins_and_never_fetches_executable(self):
         result = skills.install(self.catalog["skills"], self.root, self.fetch)
         self.assertEqual(result, ["sample-skill"])
@@ -193,6 +197,7 @@ class SkillInstallerTests(unittest.TestCase):
             {"directory": "skills/sample-skill",
              "include": ["SKILL.md", "LICENSE", "reference/**"], "destination": "."}
         ]}
+        self.write_catalog()
         skills.install(self.catalog["skills"], self.root, self.fetch)
         folder = self.root / ".agents/skills/sample-skill"
         stamp_path = folder / ".open-ass-source.json"
@@ -258,6 +263,7 @@ class SkillInstallerTests(unittest.TestCase):
              "include": ["SKILL.md", "scripts/data/bad.json"], "destination": "."}
         ]}
         with self.assertRaisesRegex(skills.SkillError, "not UTF-8 text"):
+            self.write_catalog()
             skills.install(self.catalog["skills"], self.root, self.fetch)
         self.assertFalse((self.root / ".agents/skills/sample-skill").exists())
 
@@ -317,6 +323,7 @@ class SkillInstallerTests(unittest.TestCase):
                 return self.fetch(url, limit)
             return b"tampered!"
         with self.assertRaisesRegex(skills.SkillError, "blob verification"):
+            self.write_catalog()
             skills.install(self.catalog["skills"], self.root, tampered)
         self.assertFalse((self.root / ".agents/skills/sample-skill").exists())
 
@@ -361,7 +368,8 @@ class SkillInstallerTests(unittest.TestCase):
         def mocked(url, limit):
             return json.dumps({"tree": entries, "truncated": False}).encode()
         with self.assertRaisesRegex(skills.SkillError, "symlink, submodule or unsupported mode"):
-            skills.install(self.catalog["skills"], self.root, mocked)
+            self.write_catalog()
+        skills.install(self.catalog["skills"], self.root, mocked)
 
     def test_reject_truncated_remote_tree(self):
         def mocked(url, limit):
