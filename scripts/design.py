@@ -85,7 +85,7 @@ def check_contracts():
         "status": "design-contracts-valid",
         "skills": len(catalog["skills"]),
         "profiles": list(DESIGN_PROFILES),
-        "schemas": ["design-task", "design-evidence"],
+        "schemas": ["design-task", "design-evidence", "owners"],
     }, indent=2))
     return 0
 
