@@ -217,7 +217,7 @@ def verify_owner_approval(repo, issue_number, task, tested_sha):
         raise GateError("owner approval comment URL does not match the task manifest")
     if comment.get("user", {}).get("login", "").lower() != approver:
         raise GateError("owner approval author does not match the task manifest")
-    if not re.search(r"(?i)\b(approved?|go ahead|proceed|accepted|continue)\b", str(comment.get("body", ""))):
+    if "APPROVE DESIGN TASK" not in str(comment.get("body", "")).upper():
         raise GateError("owner approval comment must contain explicit approval language")
     if not str(comment.get("issue_url", "")).endswith("/issues/" + str(issue_number)):
         raise GateError("owner approval comment is attached to a different issue")
