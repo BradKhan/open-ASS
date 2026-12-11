@@ -28,6 +28,37 @@
     ],
     "authoring": [
       "skill-creator"
+    ],
+    "design-research": [
+      "refero-design",
+      "ui-ux-pro-max"
+    ],
+    "design-build": [
+      "frontend-design",
+      "design-taste-frontend"
+    ],
+    "design-critique": [
+      "impeccable",
+      "better-interface",
+      "interface-review"
+    ],
+    "design-motion": [
+      "emil-design-eng",
+      "choreograph",
+      "animation-performance",
+      "review-animations",
+      "animation-vocabulary"
+    ],
+    "design-qa": [
+      "web-design-guidelines",
+      "playwright-cli",
+      "better-accessibility",
+      "better-layout",
+      "better-typography",
+      "better-colors",
+      "better-ui",
+      "better-writing",
+      "better-motion"
     ]
   },
   "skills": [
@@ -83,26 +114,92 @@
     {
       "id": "design-taste-frontend",
       "source": "Leonxlnx/taste-skill",
-      "revision": "d237dd399d57524945c0c81327da5da19f7a468d",
+      "revision": "952435f63acece7d2fcb4b4d3c1786c1c43603e0",
       "directory": "skills/taste-skill",
       "license": "MIT",
-      "description": "Distinctive landing and marketing page design"
+      "description": "Taste-led frontend implementation, design consistency, layout checks and craft references",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/taste-skill",
+            "include": [
+              "SKILL.md",
+              "references/**",
+              "scripts/*.mjs",
+              "assets/layout/**",
+              "assets/system.css",
+              "library/*.json"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
     },
     {
       "id": "impeccable",
       "source": "pbakaus/impeccable",
-      "revision": "c63b8dd7dd5a5f3c32eaabe1af76d0694f863ed2",
+      "revision": "bc91dceb9443dfa14e8c2f4b1e50cfeb30a8d382",
       "directory": ".agents/skills/impeccable",
       "license": "Apache-2.0",
-      "description": "Frontend critique and design polish"
+      "description": "Design planning, critique, audit, polish, responsive and accessibility playbooks",
+      "bundle": {
+        "sources": [
+          {
+            "directory": ".agents/skills/impeccable",
+            "include": [
+              "SKILL.md",
+              "scripts/VERSION",
+              "scripts/command-metadata.json",
+              "scripts/engine-checksums.txt",
+              "scripts/data/*.json",
+              "scripts/live-browser*.js",
+              "scripts/modern-screenshot.umd.js"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": "plugin/skills/impeccable/reference",
+            "include": [
+              "*.md",
+              "**/*.md"
+            ],
+            "destination": "reference"
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
     },
     {
       "id": "web-design-guidelines",
-      "source": "vercel-labs/agent-skills",
-      "revision": "063bee94c3f4df8453406c830b0a7df0f2860278",
-      "directory": "skills/web-design-guidelines",
-      "license": "upstream",
-      "description": "Web accessibility and UI review"
+      "source": "BradKhan/open-ASS",
+      "revision": "198a26e80eaad27750123681c6e4e075abbf68bb",
+      "directory": ".agents/skills/web-design-guidelines",
+      "license": "MIT (project-authored adapter)",
+      "description": "Portable adapter to pinned Vercel web-interface guidance; upstream source is reference-only",
+      "bundle": {
+        "sources": [
+          {
+            "directory": ".agents/skills/web-design-guidelines",
+            "include": [
+              "SKILL.md"
+            ],
+            "destination": "."
+          }
+        ]
+      }
     },
     {
       "id": "vercel-react-best-practices",
@@ -115,10 +212,22 @@
     {
       "id": "frontend-design",
       "source": "anthropics/skills",
-      "revision": "dbd4588f9e1033efb41dad4bef2f7947c8993d44",
+      "revision": "c82f95bc9d46711013adb11f692bcd915f559ce0",
       "directory": "skills/frontend-design",
       "license": "Apache-2.0 (skill-specific LICENSE.txt)",
-      "description": "Frontend design execution"
+      "description": "Distinctive frontend design and visual craft",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/frontend-design",
+            "include": [
+              "SKILL.md",
+              "LICENSE.txt"
+            ],
+            "destination": "."
+          }
+        ]
+      }
     },
     {
       "id": "playwright-cli",
@@ -167,6 +276,451 @@
       "directory": "skills/skill-creator",
       "license": "Apache-2.0 (skill-specific LICENSE.txt)",
       "description": "Skill authoring and evaluation methodology"
+    },
+    {
+      "id": "ui-ux-pro-max",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "revision": "95b29e8302d486bb41278b3e0d3602637d7e059a",
+      "directory": ".claude/skills/ui-ux-pro-max",
+      "license": "MIT",
+      "description": "Searchable design intelligence, UX guidance, palettes, typography and stack-specific rules",
+      "bundle": {
+        "sources": [
+          {
+            "directory": ".claude/skills/ui-ux-pro-max",
+            "include": [
+              "SKILL.md",
+              "references/**",
+              "scripts/*.py",
+              "data/*.csv",
+              "data/*.json",
+              "data/stacks/*.csv"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
+    },
+    {
+      "id": "refero-design",
+      "source": "referodesign/refero_skill",
+      "revision": "89174b88275f271584e65c6ee121252de818e5a8",
+      "directory": "skills/refero-design",
+      "license": "MIT",
+      "description": "Research-first design direction, reference locks, real screens and flows",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/refero-design",
+            "include": [
+              "SKILL.md",
+              "references/**"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
+    },
+    {
+      "id": "emil-design-eng",
+      "source": "emilkowalski/skills",
+      "revision": "8191efe18fc813cc77854c0b7dc10960d18130fa",
+      "directory": "skills/emil-design-eng",
+      "license": "MIT",
+      "description": "Interaction and motion design engineering: emil-design-eng",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/emil-design-eng",
+            "include": [
+              "SKILL.md",
+              "*.md"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
+    },
+    {
+      "id": "choreograph",
+      "source": "emilkowalski/skills",
+      "revision": "8191efe18fc813cc77854c0b7dc10960d18130fa",
+      "directory": "skills/choreograph",
+      "license": "MIT",
+      "description": "Interaction and motion design engineering: choreograph",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/choreograph",
+            "include": [
+              "SKILL.md",
+              "*.md"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
+    },
+    {
+      "id": "animation-performance",
+      "source": "emilkowalski/skills",
+      "revision": "8191efe18fc813cc77854c0b7dc10960d18130fa",
+      "directory": "skills/animation-performance",
+      "license": "MIT",
+      "description": "Interaction and motion design engineering: animation-performance",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/animation-performance",
+            "include": [
+              "SKILL.md",
+              "*.md"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
+    },
+    {
+      "id": "review-animations",
+      "source": "emilkowalski/skills",
+      "revision": "8191efe18fc813cc77854c0b7dc10960d18130fa",
+      "directory": "skills/review-animations",
+      "license": "MIT",
+      "description": "Interaction and motion design engineering: review-animations",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/review-animations",
+            "include": [
+              "SKILL.md",
+              "*.md"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
+    },
+    {
+      "id": "animation-vocabulary",
+      "source": "emilkowalski/skills",
+      "revision": "8191efe18fc813cc77854c0b7dc10960d18130fa",
+      "directory": "skills/animation-vocabulary",
+      "license": "MIT",
+      "description": "Interaction and motion design engineering: animation-vocabulary",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/animation-vocabulary",
+            "include": [
+              "SKILL.md",
+              "*.md"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
+    },
+    {
+      "id": "better-interface",
+      "source": "jakubkrehel/skills",
+      "revision": "db4bc36c5ad3689c880b638a9d97aefee2ce25d4",
+      "directory": "skills/better-interface",
+      "license": "MIT",
+      "description": "Evidence-led interface review: better-interface",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/better-interface",
+            "include": [
+              "SKILL.md",
+              "*.md",
+              "agents/*.yaml"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
+    },
+    {
+      "id": "better-accessibility",
+      "source": "jakubkrehel/skills",
+      "revision": "db4bc36c5ad3689c880b638a9d97aefee2ce25d4",
+      "directory": "skills/better-accessibility",
+      "license": "MIT",
+      "description": "Evidence-led interface review: better-accessibility",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/better-accessibility",
+            "include": [
+              "SKILL.md",
+              "*.md",
+              "agents/*.yaml"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
+    },
+    {
+      "id": "better-colors",
+      "source": "jakubkrehel/skills",
+      "revision": "db4bc36c5ad3689c880b638a9d97aefee2ce25d4",
+      "directory": "skills/better-colors",
+      "license": "MIT",
+      "description": "Evidence-led interface review: better-colors",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/better-colors",
+            "include": [
+              "SKILL.md",
+              "*.md",
+              "agents/*.yaml"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
+    },
+    {
+      "id": "better-layout",
+      "source": "jakubkrehel/skills",
+      "revision": "db4bc36c5ad3689c880b638a9d97aefee2ce25d4",
+      "directory": "skills/better-layout",
+      "license": "MIT",
+      "description": "Evidence-led interface review: better-layout",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/better-layout",
+            "include": [
+              "SKILL.md",
+              "*.md",
+              "agents/*.yaml"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
+    },
+    {
+      "id": "better-motion",
+      "source": "jakubkrehel/skills",
+      "revision": "db4bc36c5ad3689c880b638a9d97aefee2ce25d4",
+      "directory": "skills/better-motion",
+      "license": "MIT",
+      "description": "Evidence-led interface review: better-motion",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/better-motion",
+            "include": [
+              "SKILL.md",
+              "*.md",
+              "agents/*.yaml"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
+    },
+    {
+      "id": "better-typography",
+      "source": "jakubkrehel/skills",
+      "revision": "db4bc36c5ad3689c880b638a9d97aefee2ce25d4",
+      "directory": "skills/better-typography",
+      "license": "MIT",
+      "description": "Evidence-led interface review: better-typography",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/better-typography",
+            "include": [
+              "SKILL.md",
+              "*.md",
+              "agents/*.yaml"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
+    },
+    {
+      "id": "better-ui",
+      "source": "jakubkrehel/skills",
+      "revision": "db4bc36c5ad3689c880b638a9d97aefee2ce25d4",
+      "directory": "skills/better-ui",
+      "license": "MIT",
+      "description": "Evidence-led interface review: better-ui",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/better-ui",
+            "include": [
+              "SKILL.md",
+              "*.md",
+              "agents/*.yaml"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
+    },
+    {
+      "id": "better-writing",
+      "source": "jakubkrehel/skills",
+      "revision": "db4bc36c5ad3689c880b638a9d97aefee2ce25d4",
+      "directory": "skills/better-writing",
+      "license": "MIT",
+      "description": "Evidence-led interface review: better-writing",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/better-writing",
+            "include": [
+              "SKILL.md",
+              "*.md",
+              "agents/*.yaml"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
+    },
+    {
+      "id": "interface-review",
+      "source": "jakubkrehel/skills",
+      "revision": "db4bc36c5ad3689c880b638a9d97aefee2ce25d4",
+      "directory": "skills/interface-review",
+      "license": "MIT",
+      "description": "Evidence-led interface review: interface-review",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/interface-review",
+            "include": [
+              "SKILL.md",
+              "*.md",
+              "agents/*.yaml"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
     }
   ]
 }

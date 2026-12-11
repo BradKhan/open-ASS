@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "references": [
+    {
+      "id": "vercel-web-design-guidelines",
+      "source": "vercel-labs/agent-skills",
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "license": null,
+      "distribution": "reference-only; no explicit upstream license file found at pinned revision",
+      "files": [
+        {
+          "path": "skills/web-design-guidelines/SKILL.md",
+          "git_blob": "6e67f6e080d104973fe89a7903464c74d980edca"
+        },
+        {
+          "path": "skills/web-design-guidelines/references/command.md",
+          "git_blob": "3eb3a212b7b89493922ea418489d4c6f67ae8bd5"
+        }
+      ]
+    }
+  ]
+}

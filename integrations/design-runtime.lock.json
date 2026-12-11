@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "purpose": "Pinned, optional design execution dependencies. Installing skill source bundles does not install or execute these tools.",
+  "node": {
+    "version": "22.21.1",
+    "npm": "10.9.4"
+  },
+  "python": {
+    "minimum": "3.11",
+    "playwright": "1.60.0",
+    "venv": ".openass/runtime/python"
+  },
+  "npm": {
+    "axe_core": "4.10.3",
+    "impeccable": "4.13.8",
+    "ui-ux-pro-max-cli": "2.5.0"
+  },
+  "browser": {
+    "engine": "Playwright-managed Chromium",
+    "install": "python -m playwright install chromium",
+    "linux_system_dependencies": "Install Chromium system libraries through the OS package manager if Playwright reports missing libraries."
+  },
+  "taste": {
+    "skill": "design-taste-frontend",
+    "entrypoint": "scripts/gate.mjs",
+    "consistency": "scripts/consistency.mjs",
+    "layout": "assets/layout/check.mjs",
+    "chrome_environment": "CHROME_PATH"
+  },
+  "install": {
+    "npm_flags": [
+      "--ignore-scripts",
+      "--no-audit",
+      "--no-fund",
+      "--save-exact"
+    ],
+    "npm_scripts_executed": false,
+    "skill_install_executes_scripts": false,
+    "node_installed_automatically": false
+  },
+  "paths": {
+    "runtime": ".openass/runtime",
+    "npm_project": ".openass/runtime/package.json",
+    "axe": ".openass/runtime/node_modules/axe-core/axe.min.js",
+    "impeccable": ".openass/runtime/node_modules/.bin/impeccable",
+    "uipro": ".openass/runtime/node_modules/.bin/uipro"
+  }
+}

@@ -73,8 +73,11 @@ def validate(data):
         if not isinstance(sid, str) or not IDENTIFIER.fullmatch(sid) or sid in ids:
             raise SkillError("duplicate or invalid skill ID")
         ids.add(sid)
-        if not REPO.fullmatch(record["source"]) or not SHA.fullmatch(record["revision"]):
+        if (not isinstance(record.get("source"), str) or not REPO.fullmatch(record["source"])
+                or not isinstance(record.get("revision"), str) or not SHA.fullmatch(record["revision"])):
             raise SkillError("skill source must have a repository and full commit SHA: " + sid)
+        if not isinstance(record.get("directory"), str):
+            raise SkillError("invalid skill directory: " + sid)
         if record["directory"] != ".":
             check_path(record["directory"])
         if not isinstance(record["description"], str) or not record["description"].strip():
@@ -110,7 +113,8 @@ def validate(data):
     for name, included in profiles.items():
         if not IDENTIFIER.fullmatch(name) or not isinstance(included, list) or not included:
             raise SkillError("invalid profile")
-        if len(included) != len(set(included)) or any(item not in ids for item in included):
+        if (any(not isinstance(item, str) for item in included)
+                or len(included) != len(set(included)) or any(item not in ids for item in included)):
             raise SkillError("unknown or duplicate skill in profile: " + name)
     return True
 

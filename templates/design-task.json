@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "canonical_issue": "example-org/example-project#42",
+  "goal": "Refine the product landing page while preserving its established identity and content hierarchy.",
+  "scope": [
+    "Landing page hero and responsive composition",
+    "Navigation interaction and mobile menu"
+  ],
+  "constraints": [
+    "Preserve approved copy, brand tokens, logos and documentary imagery",
+    "Do not introduce a new component framework or deploy production changes"
+  ],
+  "acceptance": [
+    "No horizontal overflow at 320, 390, 768, 1024 and 1440 CSS pixels",
+    "Keyboard navigation and focus states remain usable",
+    "Final screenshots and axe report are bound to the tested commit"
+  ],
+  "source_of_truth": [
+    {
+      "path": "DESIGN.md",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "role": "Project design authority"
+    }
+  ],
+  "references": [
+    {
+      "id": "reference-01",
+      "source": "Approved reference",
+      "url": "https://example.com/reference",
+      "traits": [
+        "Editorial hierarchy",
+        "Restrained motion"
+      ]
+    }
+  ],
+  "status": "draft",
+  "approval": {
+    "status": "pending",
+    "approver": "",
+    "reference": "",
+    "approved_at": ""
+  },
+  "tested_sha": null
+}
