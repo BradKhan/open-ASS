@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import re
+import struct
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
@@ -70,54 +71,161 @@ def inspect_html(text):
             "metrics":{"headings":audit.h1,"images":audit.images,"fields":len(audit.fields)}}
 
 def quality_plan(profile="web"):
-    if profile!="web":raise QualityError("unknown product profile")
-    return {"profile":"web","stages":[
-        {"step":"requirements","role":"architect","evidence":"accepted criteria"},
-        {"step":"visual-direction","role":"designer","skill":"design-taste-frontend"},
-        {"step":"implementation","role":"engineer","skill":"test-driven-development"},
-        {"step":"design-review","role":"designer","skill":"impeccable"},
-        {"step":"standards-review","role":"qa","skill":"web-design-guidelines"},
-        {"step":"browser-accessibility","role":"qa","skill":"playwright-cli","evidence":"browser and axe results"},
-        {"step":"copy-review","role":"writer","skill":"humanizer"},
-        {"step":"independent-acceptance","role":"reviewer","evidence":"PR head and CI"}],
-        "note":"Skills are recommendations; running them must yield independent observed evidence."}
+    if profile not in ("web", "design"):
+        raise QualityError("unknown product profile")
+    return {"profile": profile, "portable": True, "stages": [
+        {"step": "entry-gate", "role": "architect", "evidence": "project DESIGN.md, accepted issue, approved scope and source hashes"},
+        {"step": "research", "role": "design-researcher", "skills": ["refero-design", "ui-ux-pro-max"], "evidence": "pinned reference lock and synthesis"},
+        {"step": "specify", "role": "architect", "evidence": "design task, acceptance criteria, tokens, asset and copy locks"},
+        {"step": "owner-approval", "role": "reviewer", "evidence": "approved task before production UI code"},
+        {"step": "art-direction", "role": "designer", "skills": ["frontend-design"], "evidence": "approved specimen and composition"},
+        {"step": "implementation", "role": "designer", "skills": ["design-taste-frontend"], "evidence": "scoped implementation against project tokens"},
+        {"step": "critique", "role": "design-critic", "skills": ["impeccable", "better-interface"], "evidence": "ranked critique and domain coverage"},
+        {"step": "motion-refinement", "role": "design-motion", "skills": ["emil-design-eng", "choreograph", "animation-performance"], "evidence": "purposeful motion and reduced-motion behavior"},
+        {"step": "technical-audit", "role": "qa", "skills": ["web-design-guidelines", "better-accessibility", "better-layout"], "evidence": "file-specific findings"},
+        {"step": "browser-accessibility", "role": "qa", "tools": ["playwright", "axe-core"], "evidence": "screenshots, diagnostics and WCAG 2.2 AA results at five widths"},
+        {"step": "independent-acceptance", "role": "reviewer", "evidence": "exact tested SHA, reference match, independent GitHub approval"}
+    ], "routing": "Research establishes direction; implementation skills do not override the approved design; critique and QA are separate from implementation.",
+       "limitation": "A planned skill is not evidence that it was loaded or run. Missing capabilities must be reported as not installed or not run."}
 
-def verify_evidence(document,root=ROOT):
-    if not isinstance(document,dict):raise QualityError("evidence must be an object")
-    if not re.fullmatch("[0-9a-f]{40}",str(document.get("head_sha",""))):
-        raise QualityError("exact PR head SHA required")
-    if type(document.get("test_exit"))!=int or document["test_exit"]!=0:
-        raise QualityError("application tests did not pass")
-    entries=document.get("artifacts")
-    if not isinstance(entries,list) or len(entries)<3:
-        raise QualityError("browser, accessibility, screenshot evidence required")
-    required={"browser","accessibility","screenshot"}
-    seen=set()
-    for item in entries:
-        if not isinstance(item,dict) or item.get("kind") not in required or item["kind"] in seen:
-            raise QualityError("unknown or duplicate artifact kind")
-        seen.add(item["kind"])
-        path=context.confined_file(root,item.get("path"))
-        content=path.read_bytes()
-        digest=hashlib.sha256(content).hexdigest()
-        if digest!=item.get("sha256") or not content:
-            raise QualityError("artifact missing or checksum mismatch")
-        if item["kind"]=="screenshot":
-            if not content.startswith(PNG):raise QualityError("screenshot must be PNG")
+
+DEFAULT_VIEWPORTS = (320, 390, 768, 1024, 1440)
+SHA40 = re.compile(r"^[a-f0-9]{40}$")
+SHA64 = re.compile(r"^[a-f0-9]{64}$")
+
+
+def validate_design_task(document, expected_issue=None, require_approved=False):
+    if not isinstance(document, dict) or document.get("version") != 1:
+        raise QualityError("design task must use version 1")
+    issue = document.get("canonical_issue", "")
+    if not isinstance(issue, str) or not re.fullmatch(r"[^/\\s]+/[^#\\s]+#[1-9][0-9]*", issue):
+        raise QualityError("design task needs canonical_issue owner/repo#number")
+    if expected_issue is not None and not issue.endswith("#" + str(expected_issue)):
+        raise QualityError("design task issue does not match PR issue")
+    if not isinstance(document.get("goal"), str) or len(document["goal"].strip()) < 20:
+        raise QualityError("design task goal is missing or too short")
+    for field in ("scope", "constraints", "acceptance", "source_of_truth", "references"):
+        if not isinstance(document.get(field), list) or not document[field]:
+            raise QualityError("design task " + field + " must be a nonempty list")
+    if any(not isinstance(x, str) or not x.strip() for x in document["scope"] + document["constraints"] + document["acceptance"]):
+        raise QualityError("design task contains an empty scope, constraint or acceptance item")
+    for item in document["source_of_truth"]:
+        if not isinstance(item, dict) or not {"path", "sha256", "role"} <= set(item):
+            raise QualityError("invalid source_of_truth entry")
+        path = item["path"]
+        if not isinstance(path, str) or path.startswith("/") or "\\" in path or ".." in path.split("/"):
+            raise QualityError("unsafe source_of_truth path")
+        if not isinstance(item["sha256"], str) or not SHA64.fullmatch(item["sha256"]):
+            raise QualityError("source_of_truth must be SHA-256 pinned")
+    for item in document["references"]:
+        if not isinstance(item, dict) or not {"id", "source", "url", "traits"} <= set(item):
+            raise QualityError("invalid reference lock entry")
+        if not all(isinstance(item[x], str) and item[x].strip() for x in ("id", "source", "url")):
+            raise QualityError("reference lock metadata missing")
+        if not isinstance(item["traits"], list) or not item["traits"] or any(not isinstance(x, str) or not x.strip() for x in item["traits"]):
+            raise QualityError("reference lock traits missing")
+    approval = document.get("approval")
+    if not isinstance(approval, dict) or not {"status", "approver", "reference"} <= set(approval):
+        raise QualityError("design task approval record missing")
+    if approval.get("status") not in ("pending", "approved") or not all(
+        isinstance(approval.get(x), str) and approval[x].strip() for x in ("approver", "reference")
+    ):
+        raise QualityError("invalid design task approval record")
+    if require_approved and (document.get("status") != "approved" or approval.get("status") != "approved"):
+        raise QualityError("visual implementation requires explicit approved task")
+    tested = document.get("tested_sha")
+    if tested is not None and (not isinstance(tested, str) or not SHA40.fullmatch(tested)):
+        raise QualityError("tested_sha must be an exact Git commit SHA")
+    if require_approved and not tested:
+        raise QualityError("approved visual PR task must identify tested_sha")
+    return {"status": "design-task-validated", "issue": issue, "tested_sha": tested}
+
+
+def _safe_artifact(root, item):
+    if not isinstance(item, dict) or not isinstance(item.get("path"), str) or not SHA64.fullmatch(str(item.get("sha256", ""))):
+        raise QualityError("invalid evidence artifact record")
+    path = context.confined_file(root, item["path"])
+    raw = path.read_bytes()
+    if not raw or hashlib.sha256(raw).hexdigest() != item["sha256"]:
+        raise QualityError("artifact missing or checksum mismatch: " + item["path"])
+    return raw
+
+
+def verify_evidence(document, root=ROOT, expected_head_sha=None, require_review=True):
+    if not isinstance(document, dict) or document.get("version") != 1:
+        raise QualityError("design evidence must use version 1")
+    head = document.get("head_sha")
+    if not isinstance(head, str) or not SHA40.fullmatch(head):
+        raise QualityError("exact tested Git revision required")
+    if expected_head_sha and head != expected_head_sha:
+        raise QualityError("evidence is stale for the required tested SHA")
+    if type(document.get("test_exit")) is not int or document["test_exit"] != 0:
+        raise QualityError("browser or accessibility checks did not pass")
+    viewports = document.get("viewports")
+    if not isinstance(viewports, list) or tuple(viewports) != DEFAULT_VIEWPORTS:
+        raise QualityError("evidence must cover 320, 390, 768, 1024 and 1440 CSS pixels")
+    artifacts = document.get("artifacts")
+    if not isinstance(artifacts, list):
+        raise QualityError("evidence artifacts missing")
+    browser = accessibility = None
+    screenshots = {}
+    for item in artifacts:
+        if not isinstance(item, dict):
+            raise QualityError("invalid artifact entry")
+        kind = item.get("kind")
+        raw = _safe_artifact(root, item)
+        if kind == "browser":
+            if browser is not None:
+                raise QualityError("duplicate browser report")
+            browser = json.loads(raw)
+        elif kind == "accessibility":
+            if accessibility is not None:
+                raise QualityError("duplicate accessibility report")
+            accessibility = json.loads(raw)
+        elif kind == "screenshot":
+            viewport = item.get("viewport")
+            if viewport not in DEFAULT_VIEWPORTS or viewport in screenshots:
+                raise QualityError("unknown or duplicate screenshot viewport")
+            if not raw.startswith(PNG) or len(raw) < 24:
+                raise QualityError("screenshot must be a valid PNG header")
+            width, height = struct.unpack(">II", raw[16:24])
+            if width != item.get("width") or width != viewport or height != item.get("height") or height < 200:
+                raise QualityError("screenshot dimensions do not match declared viewport")
+            screenshots[viewport] = item
         else:
-            data=json.loads(content)
-            if item["kind"]=="browser":
-                if data.get("passed") is not True or not isinstance(data.get("checks"),list) or not data["checks"]:
-                    raise QualityError("browser checks must report actual passing observations")
-            if item["kind"]=="accessibility":
-                if data.get("violations")!=[] or not isinstance(data.get("passes"),list) or not data["passes"]:
-                    raise QualityError("accessibility report failed or empty")
-    if seen!=required:raise QualityError("incomplete quality evidence")
-    review=document.get("copy_review")
-    if not isinstance(review,dict) or review.get("reviewed") is not True or not review.get("reviewer"):
-        raise QualityError("copy review missing")
-    return {"status":"evidence-validated","head_sha":document["head_sha"],
-            "artifacts":len(seen),"warning":"Self-supplied files and hashes are not independent attestation."}
+            raise QualityError("unknown evidence artifact kind")
+    if browser is None or accessibility is None or set(screenshots) != set(DEFAULT_VIEWPORTS):
+        raise QualityError("browser, accessibility and all five viewport screenshots are required")
+    if browser.get("passed") is not True:
+        raise QualityError("browser report did not pass")
+    checks = browser.get("checks")
+    if not isinstance(checks, list) or {x.get("viewport") for x in checks if isinstance(x, dict)} != set(DEFAULT_VIEWPORTS):
+        raise QualityError("browser report does not cover all required viewports")
+    for check in checks:
+        if check.get("horizontal_overflow") is not False or check.get("broken_images") != 0:
+            raise QualityError("browser report contains overflow or broken images")
+    violations = accessibility.get("violations")
+    if not isinstance(violations, list):
+        raise QualityError("axe report missing violations array")
+    blockers = [x for x in violations if isinstance(x, dict) and x.get("impact") in ("critical", "serious")]
+    if blockers:
+        raise QualityError("axe reports serious or critical WCAG violations")
+    if not isinstance(accessibility.get("passes"), list) or not accessibility["passes"]:
+        raise QualityError("axe report contains no passing checks")
+    review = document.get("review")
+    if require_review:
+        if not isinstance(review, dict) or review.get("reviewed") is not True:
+            raise QualityError("independent visual review missing")
+        if review.get("reviewed_sha") != head or not isinstance(review.get("reviewer"), str) or not review["reviewer"].strip():
+            raise QualityError("visual review is not bound to the tested SHA")
+        if review.get("verdict") != "approved" or review.get("reference_match") != "pass":
+            raise QualityError("visual review or reference alignment did not pass")
+        if not isinstance(review.get("notes"), str) or len(review["notes"].strip()) < 20:
+            raise QualityError("visual review needs substantive notes")
+    return {"status": "evidence-validated", "head_sha": head, "viewports": list(DEFAULT_VIEWPORTS),
+            "screenshots": len(screenshots), "axe_blockers": len(blockers),
+            "review": "verified-record" if require_review else "not-required-for-fixture"}
+
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
