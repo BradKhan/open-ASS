@@ -62,7 +62,7 @@ class VisualEvidenceGateTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root / "config").mkdir()
         (self.root / "config/owners.json").write_text(
-            json.dumps({"version": 1, "github_logins": ["project-owner"]}) + "\\n"
+            json.dumps({"version": 1, "github_logins": ["project-owner"]}) + "\n"
         )
         git(self.root, "init", "-q")
         git(self.root, "config", "user.email", "test@example.invalid")

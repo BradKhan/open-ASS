@@ -10,6 +10,7 @@ import fnmatch
 import hashlib
 import json
 import re
+import shutil
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -389,9 +390,13 @@ def install(records, root=ROOT, fetch=fetch_bytes):
         raise SkillError("skill install directory escapes repository or is a symlink")
     dest.mkdir(parents=True, exist_ok=True)
     installed = set(audit(root))
+    adopt = set()
     for rec in records:
-        if (dest / rec["id"]).exists() and rec["id"] not in installed:
-            raise SkillError("existing unmanaged skill path: " + rec["id"])
+        target = dest / rec["id"]
+        if target.exists() and rec["id"] not in installed:
+            if target.is_symlink() or not target.is_dir():
+                raise SkillError("existing unmanaged skill path: " + rec["id"])
+            adopt.add(rec["id"])
         if rec["id"] in installed:
             raise SkillError("skill already installed; remove manually to change pinned version: " + rec["id"])
     cache = {}
@@ -446,9 +451,43 @@ def install(records, root=ROOT, fetch=fetch_bytes):
                 "mode": "pinned text-and-runtime-source bundle; files installed non-executable; no install-time execution"
             }
             (folder / ".open-ass-source.json").write_text(json.dumps(stamp, indent=2) + "\n", encoding="utf-8")
-        # All downloads and validations complete before any managed skill is made visible.
+        # Adopt a pre-existing first-party skill only when every file exactly
+        # matches the fetched pinned source. Modified or extra files are never replaced.
+        adoption_stamps = {}
         for rec in records:
-            (staging / rec["id"]).rename(dest / rec["id"])
+            if rec["id"] not in adopt:
+                continue
+            target = dest / rec["id"]
+            actual = {}
+            for item in target.rglob("*"):
+                if item.is_symlink():
+                    raise SkillError("symlink inside unmanaged skill: " + str(item))
+                if item.is_file():
+                    if item.stat().st_mode & 0o111:
+                        raise SkillError("unmanaged skill data must not be executable: " + rec["id"] + "/" + item.relative_to(target).as_posix())
+                    actual[item.relative_to(target).as_posix()] = item.read_bytes()
+            staged = staging / rec["id"]
+            expected = {
+                item.relative_to(staged).as_posix(): item.read_bytes()
+                for item in staged.rglob("*")
+                if item.is_file() and item.name != ".open-ass-source.json"
+            }
+            if actual != expected:
+                raise SkillError("existing unmanaged skill differs from pinned source: " + rec["id"])
+            adoption_stamps[rec["id"]] = (staged / ".open-ass-source.json").read_bytes()
+
+        # All downloads and all adoption checks complete before managed skills appear.
+        for rec in records:
+            target = dest / rec["id"]
+            if rec["id"] in adopt:
+                stamp = target / ".open-ass-source.json"
+                if stamp.exists():
+                    raise SkillError("unmanaged skill already contains a provenance receipt: " + rec["id"])
+                stamp.write_bytes(adoption_stamps[rec["id"]])
+                stamp.chmod(0o644)
+                shutil.rmtree(staging / rec["id"])
+            else:
+                (staging / rec["id"]).rename(target)
     return [rec["id"] for rec in records]
 
 

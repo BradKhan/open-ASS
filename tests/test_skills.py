@@ -316,6 +316,17 @@ class SkillInstallerTests(unittest.TestCase):
             skills.install(self.catalog["skills"], self.root, tampered)
         self.assertFalse((self.root / ".agents/skills/sample-skill").exists())
 
+    def test_exact_unmanaged_skill_is_adopted_after_source_verification(self):
+        folder = self.root / ".agents/skills/sample-skill"
+        (folder / "reference").mkdir(parents=True)
+        for relative in ("SKILL.md", "LICENSE", "reference/guide.md"):
+            (folder / relative).write_bytes(self.blobs["skills/sample-skill/" + relative])
+        result = skills.install(self.catalog["skills"], self.root, self.fetch)
+        self.assertEqual(result, ["sample-skill"])
+        self.assertEqual(skills.audit(self.root), ["sample-skill"])
+        self.assertTrue((folder / ".open-ass-source.json").is_file())
+        self.assertEqual((folder / "SKILL.md").read_bytes(), self.blobs["skills/sample-skill/SKILL.md"])
+
     def test_existing_unmanaged_skill_is_preserved(self):
         root = self.root / ".agents/skills/sample-skill"
         root.mkdir(parents=True)

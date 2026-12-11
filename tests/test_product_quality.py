@@ -116,8 +116,8 @@ class QualityTests(unittest.TestCase):
         self.assertIn("browser-accessibility", steps)
         self.assertIn("copy-review", steps)
         self.assertIn("humanizer", steps["copy-review"]["skills"])
-        self.assertEqual(steps["design-researcher"]["role"], "design-researcher")
-        self.assertEqual(steps["design-domain-reviewer"]["role"], "design-domain-reviewer")
+        self.assertEqual(steps["research"]["role"], "design-researcher")
+        self.assertEqual(steps["domain-review"]["role"], "design-domain-reviewer")
 
     def test_approved_task_pins_design_authority_and_issue_comment(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -253,8 +253,13 @@ class QualityTests(unittest.TestCase):
                 q.verify_evidence(document, root=root, require_review=False)
 
     def test_evidence_requires_all_viewports_and_real_reports(self):
-        with self.assertRaisesRegex(q.QualityError, "evidence artifacts missing"):
-            q.verify_evidence({"head_sha": "a" * 40, "test_exit": 0, "artifacts": []})
+        incomplete = {
+            "version": 1, "head_sha": "a" * 40, "test_exit": 0,
+            "task_id": "42", "source_url": "https://preview.example.test/",
+            "viewports": list(q.DEFAULT_VIEWPORTS), "artifacts": [],
+        }
+        with self.assertRaisesRegex(q.QualityError, "browser, accessibility and all five viewport screenshots"):
+            q.verify_evidence(incomplete)
 
     def test_serious_accessibility_violations_block(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -28,7 +28,7 @@ SENSITIVE = (
     "scripts/context.py", "scripts/design.py", "scripts/design_runtime.py",
     "scripts/browser_probe.py", "scripts/product_quality.py", "scripts/role_sync.py",
 )
-CODE = ("scripts/", "tests/", ".agents/", "contracts/", "context/", "integrations/")
+CODE = ("scripts/", "tests/", ".agents/", "contracts/", "context/", "integrations/", "src/", "app/", "packages/", "server/", "worker/", "workers/", "web/", "website/", "pages/", "components/", "public/")
 RISK = re.compile(r"(?im)^\s*Risk(?: class)?\s*:\s*(fast|standard|critical)\s*$")
 ISSUE = re.compile(r"(?im)^\s*Issue\s*:\s*(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#([1-9][0-9]*)\s*$")
 SHA40 = re.compile(r"^[a-f0-9]{40}$")

@@ -40,7 +40,7 @@ def select(description,paths=(),risk="standard",root=ROOT,strict=False):
     else:primary="engineer"
     requested={
         "engineer":["test-driven-development","verification-before-completion"],
-        "designer":["design-taste-frontend","web-design-guidelines","impeccable"],
+        "designer":["design-taste-frontend"],
         "writer":["humanizer"]
     }[primary]
     roles=agents.load(root)["roles"]
