@@ -235,11 +235,14 @@ def verify_current_head_review(repo, pull_number, head_sha, author, required_rev
             continue
         latest[user.lower()] = review
     approved = []
+    head_time = git_commit_time(head_sha)
     for login, review in latest.items():
         if login == author.lower():
             continue
         if review.get("state") == "APPROVED" and review.get("commit_id") == head_sha:
-            approved.append(login)
+            submitted = _timestamp(review.get("submitted_at"))
+            if submitted >= head_time:
+                approved.append(login)
     if required_reviewer.lower() not in approved:
         raise GateError("the recorded independent reviewer must approve the current PR head SHA")
     return {"approved_reviewer": required_reviewer, "head_sha": head_sha}
