@@ -58,7 +58,18 @@
       "better-colors",
       "better-ui",
       "better-writing",
-      "better-motion"
+      "better-motion",
+      "viewport-audit"
+    ],
+    "design-domain-review": [
+      "better-accessibility",
+      "better-colors",
+      "better-layout",
+      "better-motion",
+      "better-typography",
+      "better-ui",
+      "better-writing",
+      "viewport-audit"
     ]
   },
   "skills": [
@@ -114,7 +125,7 @@
     {
       "id": "design-taste-frontend",
       "source": "Leonxlnx/taste-skill",
-      "revision": "952435f63acece7d2fcb4b4d3c1786c1c43603e0",
+      "revision": "45ed32d8fa7ebbcd7ebd4e570e40bb1feed14018",
       "directory": "skills/taste-skill",
       "license": "MIT",
       "description": "Taste-led frontend implementation, design consistency, layout checks and craft references",
@@ -125,7 +136,11 @@
             "include": [
               "SKILL.md",
               "references/**",
-              "scripts/*.mjs",
+              "scripts/consistency.mjs",
+              "scripts/copy-lint.mjs",
+              "scripts/gate.mjs",
+              "scripts/perf.mjs",
+              "scripts/shoot.mjs",
               "assets/layout/**",
               "assets/system.css",
               "library/*.json"
@@ -155,10 +170,14 @@
             "directory": ".agents/skills/impeccable",
             "include": [
               "SKILL.md",
+              "agents/*.toml",
+              "agents/openai.yaml",
               "scripts/VERSION",
               "scripts/command-metadata.json",
               "scripts/engine-checksums.txt",
               "scripts/data/*.json",
+              "scripts/impeccable",
+              "scripts/impeccable.cmd",
               "scripts/live-browser*.js",
               "scripts/modern-screenshot.umd.js"
             ],
@@ -232,10 +251,29 @@
     {
       "id": "playwright-cli",
       "source": "microsoft/playwright-cli",
-      "revision": "b85c7a736bb473bf55b584e54a09ffa698d6d871",
+      "revision": "9d4d8e9a9070b2cb3438e64477b2f2674f52bce0",
       "directory": "skills/playwright-cli",
       "license": "Apache-2.0",
-      "description": "Browser inspection and test workflow; CLI must be separately installed"
+      "description": "Browser inspection and test workflow; CLI must be separately installed",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/playwright-cli",
+            "include": [
+              "SKILL.md",
+              "references/**"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
     },
     {
       "id": "security-review",
@@ -280,7 +318,7 @@
     {
       "id": "ui-ux-pro-max",
       "source": "nextlevelbuilder/ui-ux-pro-max-skill",
-      "revision": "95b29e8302d486bb41278b3e0d3602637d7e059a",
+      "revision": "a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5",
       "directory": ".claude/skills/ui-ux-pro-max",
       "license": "MIT",
       "description": "Searchable design intelligence, UX guidance, palettes, typography and stack-specific rules",
@@ -705,6 +743,34 @@
         "sources": [
           {
             "directory": "skills/interface-review",
+            "include": [
+              "SKILL.md",
+              "*.md",
+              "agents/*.yaml"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "LICENSE"
+            ],
+            "destination": "."
+          }
+        ]
+      }
+    },
+    {
+      "id": "viewport-audit",
+      "source": "jakubkrehel/skills",
+      "revision": "db4bc36c5ad3689c880b638a9d97aefee2ce25d4",
+      "directory": "skills/viewport-audit",
+      "license": "MIT",
+      "description": "Systematic responsive viewport audit and layout verification.",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/viewport-audit",
             "include": [
               "SKILL.md",
               "*.md",
