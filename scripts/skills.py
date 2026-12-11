@@ -49,6 +49,14 @@ def load(root=ROOT):
     return data
 
 
+def check_pattern(pattern):
+    if not isinstance(pattern, str) or not pattern or pattern.startswith("/") or "\\" in pattern or "\x00" in pattern:
+        raise SkillError("unsafe bundle include pattern")
+    if any(part in ("", ".", "..") for part in pattern.split("/")):
+        raise SkillError("unsafe bundle include pattern: " + pattern)
+    return pattern
+
+
 def validate(data):
     if not isinstance(data, dict) or data.get("version") != 1:
         raise SkillError("unknown skill catalog version")
@@ -73,6 +81,32 @@ def validate(data):
             raise SkillError("missing skill description")
         if not isinstance(record["license"], str) or not record["license"].strip():
             raise SkillError("missing license information")
+        bundle = record.get("bundle")
+        if bundle is not None:
+            if not isinstance(bundle, dict) or set(bundle) != {"sources"}:
+                raise SkillError("bundle must contain only an explicit sources list: " + sid)
+            sources = bundle.get("sources")
+            if not isinstance(sources, list) or not sources:
+                raise SkillError("bundle sources missing: " + sid)
+            has_root_entrypoint = False
+            for source in sources:
+                if not isinstance(source, dict) or set(source) - {"directory", "include", "destination"} or not {"directory", "include"} <= source.keys():
+                    raise SkillError("invalid bundle source: " + sid)
+                directory = source["directory"]
+                if directory != ".":
+                    check_path(directory)
+                destination = source.get("destination", ".")
+                if destination not in ("", "."):
+                    check_path(destination)
+                patterns = source["include"]
+                if not isinstance(patterns, list) or not patterns or len(patterns) != len(set(patterns)):
+                    raise SkillError("bundle include patterns missing or duplicated: " + sid)
+                for pattern in patterns:
+                    check_pattern(pattern)
+                    if pattern == "SKILL.md" and destination in ("", "."):
+                        has_root_entrypoint = True
+            if not has_root_entrypoint:
+                raise SkillError("bundle must explicitly place SKILL.md at its root: " + sid)
     for name, included in profiles.items():
         if not IDENTIFIER.fullmatch(name) or not isinstance(included, list) or not included:
             raise SkillError("invalid profile")
@@ -281,13 +315,18 @@ def audit(root=ROOT):
         source_modes = record.get("source_modes")
         if not isinstance(files, dict) or "SKILL.md" not in files:
             raise SkillError("invalid installed skill file registry: " + folder.name)
-        for mapping in (source_files, git_blobs, source_modes):
-            if not isinstance(mapping, dict) or set(mapping) != set(files):
-                raise SkillError("installed source provenance is incomplete: " + folder.name)
-        if any(not SHA.fullmatch(str(x)) for x in git_blobs.values()):
-            raise SkillError("installed Git blob provenance is invalid: " + folder.name)
-        if any(x not in ("100644", "100755") for x in source_modes.values()):
-            raise SkillError("installed source mode provenance is invalid: " + folder.name)
+        if bundle is not None or any(x is not None for x in (source_files, git_blobs, source_modes)):
+            for mapping in (source_files, git_blobs, source_modes):
+                if not isinstance(mapping, dict) or set(mapping) != set(files):
+                    raise SkillError("installed source provenance is incomplete: " + folder.name)
+            if any(not SHA.fullmatch(str(x)) for x in git_blobs.values()):
+                raise SkillError("installed Git blob provenance is invalid: " + folder.name)
+            if any(x not in ("100644", "100755") for x in source_modes.values()):
+                raise SkillError("installed source mode provenance is invalid: " + folder.name)
+        else:
+            # Legacy instruction-only installs remain auditable by local SHA-256,
+            # but are not accepted as complete bundles for a newly pinned bundle.
+            source_files = git_blobs = source_modes = None
         actual = set()
         for actual_file in folder.rglob("*"):
             if actual_file.is_symlink():
@@ -306,7 +345,7 @@ def audit(root=ROOT):
             payload = target.read_bytes()
             if hashlib.sha256(payload).hexdigest() != digest:
                 raise SkillError("installed skill modified: " + folder.name + "/" + path)
-            if blob_sha(payload) != git_blobs[path]:
+            if git_blobs is not None and blob_sha(payload) != git_blobs[path]:
                 raise SkillError("installed upstream Git blob no longer matches: " + folder.name + "/" + path)
         results.append(folder.name)
     return results
