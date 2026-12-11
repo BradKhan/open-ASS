@@ -99,7 +99,7 @@ def validate(data):
                 if destination not in ("", "."):
                     check_path(destination)
                 patterns = source["include"]
-                if not isinstance(patterns, list) or not patterns or len(patterns) != len(set(patterns)):
+                if not isinstance(patterns, list) or not patterns or any(not isinstance(p, str) for p in patterns) or len(patterns) != len(set(patterns)):
                     raise SkillError("bundle include patterns missing or duplicated: " + sid)
                 for pattern in patterns:
                     check_pattern(pattern)
