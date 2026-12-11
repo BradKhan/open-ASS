@@ -448,7 +448,7 @@ def install(records, root=ROOT, fetch=fetch_bytes):
                 "directory": rec["directory"], "license": rec["license"], "files": hashes,
                 "source_files": source_files, "git_blobs": git_blobs, "source_modes": source_modes,
                 "bundle_sha256": bundle_digest,
-                "mode": "pinned text-and-runtime-source bundle; files installed non-executable; no install-time execution"
+                "mode": "pinned source, reference, data and media bundle; files installed non-executable; no install-time execution"
             }
             (folder / ".open-ass-source.json").write_text(json.dumps(stamp, indent=2) + "\n", encoding="utf-8")
         # Adopt a pre-existing first-party skill only when every file exactly
