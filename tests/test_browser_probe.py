@@ -1,4 +1,5 @@
 """Browser probe safety and local-preview tests; no browser binary required."""
+import json
 import tempfile
 import unittest
 import urllib.request
@@ -22,6 +23,14 @@ class BrowserProbeTests(unittest.TestCase):
     def test_safe_url_removes_credentials_and_query(self):
         self.assertEqual(bp.safe_url("https://user:pass@example.com/path?token=secret#frag"), "https://example.com/path")
 
+    def test_evidence_json_writer_produces_parseable_newline_terminated_json(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "report.json"
+            bp.write_json(path, {"passed": True})
+            raw = path.read_bytes()
+            self.assertTrue(raw.endswith(b"\n"))
+            self.assertEqual(json.loads(raw), {"passed": True})
+
     def test_local_html_is_served_only_on_loopback(self):
         with tempfile.TemporaryDirectory(dir=bp.ROOT) as temp:
             html = Path(temp) / "index.html"
@@ -33,6 +42,12 @@ class BrowserProbeTests(unittest.TestCase):
                 with urllib.request.urlopen(url, timeout=5) as response:
                     self.assertEqual(response.status, 200)
                     self.assertIn(b"Local preview", response.read())
+                secret = Path(temp) / "private.txt"
+                secret.write_text("must not be served", encoding="utf-8")
+                from urllib.error import HTTPError
+                with self.assertRaises(HTTPError) as denied:
+                    urllib.request.urlopen(url.rsplit("/", 1)[0] + "/private.txt", timeout=5)
+                self.assertEqual(denied.exception.code, 404)
             finally:
                 server.shutdown()
                 server.server_close()
