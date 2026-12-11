@@ -18,7 +18,9 @@ def fixture():
         "skills/sample-skill/LICENSE": b"MIT License; keep the notice with the skill.",
         "skills/sample-skill/reference/guide.md": reference,
         "skills/sample-skill/scripts/run.sh": blocked,
+        "skills/sample-skill/scripts/run.mjs": b"throw new Error('installer must never execute this file');\\n",
         "skills/sample-skill/scripts/data/huge-index.json": b"{}" * 500_000,
+        "skills/sample-skill/scripts/data/bad.json": b"\\xff\\xfe",
     }
     entries = [
         {"path": path, "type": "blob", "mode": "100644",
@@ -26,7 +28,7 @@ def fixture():
         for path, content in blobs.items()
     ]
     for entry in entries:
-        if entry["path"].endswith("/scripts/run.sh"):
+        if entry["path"].endswith(("/scripts/run.sh", "/scripts/run.mjs")):
             entry["mode"] = "100755"
     commit = "a" * 40
     catalog = {"version": 1, "profiles": {"core": ["sample-skill"]},
@@ -131,6 +133,76 @@ class SkillInstallerTests(unittest.TestCase):
         stamp = json.loads((root / ".open-ass-source.json").read_text())
         self.assertEqual(stamp["revision"], "a" * 40)
 
+    def test_complete_bundle_installs_runtime_sources_as_inert_data(self):
+        self.catalog["skills"][0]["bundle"] = {"sources": [
+            {"directory": "skills/sample-skill",
+             "include": ["SKILL.md", "LICENSE", "reference/**", "scripts/*.mjs", "scripts/*.sh",
+                         "scripts/data/huge-index.json"],
+             "destination": "."}
+        ]}
+        self.assertTrue(skills.validate(self.catalog))
+        result = skills.install(self.catalog["skills"], self.root, self.fetch)
+        self.assertEqual(result, ["sample-skill"])
+        folder = self.root / ".agents/skills/sample-skill"
+        self.assertTrue((folder / "reference/guide.md").is_file())
+        self.assertTrue((folder / "scripts/run.mjs").is_file())
+        self.assertTrue((folder / "scripts/run.sh").is_file())
+        self.assertTrue((folder / "scripts/data/huge-index.json").is_file())
+        self.assertFalse((folder / "scripts/data/bad.json").exists())
+        self.assertEqual((folder / "scripts/run.mjs").read_bytes(), self.blobs["skills/sample-skill/scripts/run.mjs"])
+        self.assertEqual((folder / "scripts/run.mjs").stat().st_mode & 0o111, 0)
+        self.assertEqual((folder / "scripts/run.sh").stat().st_mode & 0o111, 0)
+        self.assertEqual(skills.audit(self.root), ["sample-skill"])
+        stamp = json.loads((folder / ".open-ass-source.json").read_text())
+        self.assertEqual(stamp["source_files"]["scripts/run.mjs"], "skills/sample-skill/scripts/run.mjs")
+        self.assertEqual(stamp["git_blobs"]["scripts/run.mjs"], skills.blob_sha(self.blobs["skills/sample-skill/scripts/run.mjs"]))
+        self.assertEqual(stamp["source_modes"]["scripts/run.mjs"], "100755")
+
+    def test_bundle_include_rejects_path_traversal(self):
+        self.catalog["skills"][0]["bundle"] = {"sources": [
+            {"directory": "skills/sample-skill", "include": ["SKILL.md", "../**"], "destination": "."}
+        ]}
+        with self.assertRaisesRegex(skills.SkillError, "unsafe bundle"):
+            skills.validate(self.catalog)
+
+    def test_bundle_rejects_binary_payload_even_with_text_extension(self):
+        self.catalog["skills"][0]["bundle"] = {"sources": [
+            {"directory": "skills/sample-skill",
+             "include": ["SKILL.md", "scripts/data/bad.json"], "destination": "."}
+        ]}
+        with self.assertRaisesRegex(skills.SkillError, "not UTF-8 text"):
+            skills.install(self.catalog["skills"], self.root, self.fetch)
+        self.assertFalse((self.root / ".agents/skills/sample-skill").exists())
+
+    def test_bundle_rejects_destination_collision(self):
+        self.catalog["skills"][0]["bundle"] = {"sources": [
+            {"directory": "skills/sample-skill", "include": ["SKILL.md"], "destination": "."},
+            {"directory": "skills/sample-skill", "include": ["SKILL.md"], "destination": "."}
+        ]}
+        with self.assertRaisesRegex(skills.SkillError, "destination collision"):
+            skills.install(self.catalog["skills"], self.root, self.fetch)
+
+    def test_bundle_audit_detects_changed_include_scope(self):
+        self.catalog["skills"][0]["bundle"] = {"sources": [
+            {"directory": "skills/sample-skill", "include": ["SKILL.md", "scripts/*.mjs"], "destination": "."}
+        ]}
+        skills.install(self.catalog["skills"], self.root, self.fetch)
+        changed = copy.deepcopy(self.catalog)
+        changed["skills"][0]["bundle"]["sources"][0]["include"].append("reference/**")
+        (self.root / "integrations/skills.lock.json").write_text(json.dumps(changed))
+        with self.assertRaisesRegex(skills.SkillError, "bundle scope"):
+            skills.audit(self.root)
+
+    def test_bundle_audit_rejects_executable_local_mode(self):
+        self.catalog["skills"][0]["bundle"] = {"sources": [
+            {"directory": "skills/sample-skill", "include": ["SKILL.md", "scripts/*.mjs"], "destination": "."}
+        ]}
+        skills.install(self.catalog["skills"], self.root, self.fetch)
+        path = self.root / ".agents/skills/sample-skill/scripts/run.mjs"
+        path.chmod(0o755)
+        with self.assertRaisesRegex(skills.SkillError, "must not be executable"):
+            skills.audit(self.root)
+
     def test_modified_content_rejected(self):
         skills.install(self.catalog["skills"], self.root, self.fetch)
         path = self.root / ".agents/skills/sample-skill/SKILL.md"
@@ -190,7 +262,7 @@ class SkillInstallerTests(unittest.TestCase):
         ]
         def mocked(url, limit):
             return json.dumps({"tree": entries, "truncated": False}).encode()
-        with self.assertRaisesRegex(skills.SkillError, "entrypoint missing"):
+        with self.assertRaisesRegex(skills.SkillError, "symlink, submodule or unsupported mode"):
             skills.install(self.catalog["skills"], self.root, mocked)
 
     def test_reject_truncated_remote_tree(self):
