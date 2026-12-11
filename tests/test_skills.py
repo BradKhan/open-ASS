@@ -12,7 +12,7 @@ from scripts import skills
 def fixture():
     text = b"---\nname: sample-skill\ndescription: A fixture\n---\n\n# Sample\n\nOnly instructions.\n"
     reference = b"# Reference\n\nNever execute fetched code.\n"
-    blocked = b"#!/bin/sh\nexit 0\n"
+    blocked = b"#!/bin/sh\nexit 0\n"\n    image = b"\\x89PNG\\r\\n\\x1a\\n\\x00fixture"
     blobs = {
         "skills/sample-skill/SKILL.md": text,
         "skills/sample-skill/LICENSE": b"MIT License; keep the notice with the skill.",
@@ -159,7 +159,7 @@ class SkillInstallerTests(unittest.TestCase):
         self.catalog["skills"][0]["bundle"] = {"sources": [
             {"directory": "skills/sample-skill",
              "include": ["SKILL.md", "LICENSE", "reference/**", "scripts/*.mjs", "scripts/*.sh",
-                         "scripts/data/huge-index.json"],
+                         "scripts/data/huge-index.json", "assets/*.png"],
              "destination": "."}
         ]}
         self.assertTrue(skills.validate(self.catalog))
@@ -169,7 +169,7 @@ class SkillInstallerTests(unittest.TestCase):
         self.assertTrue((folder / "reference/guide.md").is_file())
         self.assertTrue((folder / "scripts/run.mjs").is_file())
         self.assertTrue((folder / "scripts/run.sh").is_file())
-        self.assertTrue((folder / "scripts/data/huge-index.json").is_file())
+        self.assertTrue((folder / "scripts/data/huge-index.json").is_file())\n        self.assertEqual((folder / "assets/sample.png").read_bytes(), self.blobs["skills/sample-skill/assets/sample.png"])\n        self.assertEqual((folder / "assets/sample.png").stat().st_mode & 0o111, 0)
         self.assertFalse((folder / "scripts/data/bad.json").exists())
         self.assertEqual((folder / "scripts/run.mjs").read_bytes(), self.blobs["skills/sample-skill/scripts/run.mjs"])
         self.assertEqual((folder / "scripts/run.mjs").stat().st_mode & 0o111, 0)
