@@ -174,7 +174,7 @@ def capture(args):
 
     lock = design_runtime.load_lock()
     python = design_runtime.venv_python(lock)
-    axe = ROOT / lock["paths"]["axe"]
+    axe = design_runtime.repo_path(lock["paths"]["axe"], "axe-core script")
     if not python.is_file() or not axe.is_file():
         raise DesignError("design runtime is incomplete; run openass design install-runtime")
     command = [
@@ -236,7 +236,7 @@ def run_tool(args):
         "playwright-cli": lock["paths"]["playwright_cli"],
         "playwright": lock["paths"]["playwright"],
     }
-    executable = ROOT / names[args.name]
+    executable = design_runtime.repo_path(names[args.name], args.name + " executable", allow_final_symlink=True)
     if not executable.is_file():
         raise DesignError(args.name + " CLI is missing; run openass design install-runtime")
     arguments = args.arguments[1:] if args.arguments and args.arguments[0] == "--" else args.arguments
