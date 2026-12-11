@@ -41,6 +41,8 @@ def checked_path(value):
     path = Path(value)
     if not path.is_absolute():
         path = ROOT / path
+    if path.is_symlink():
+        raise DesignError("refusing a symlinked design path")
     resolved = path.resolve()
     if not resolved.is_relative_to(ROOT.resolve()):
         raise DesignError("design path escapes the repository")
@@ -168,6 +170,7 @@ def capture(args):
     if not generated.is_file():
         raise DesignError("browser capture did not produce its manifest")
     manifest_path.write_text(generated.read_text(encoding="utf-8"), encoding="utf-8")
+    generated.unlink()
     document = read_json(manifest_path)
     verified = product_quality.verify_evidence(
         document, root=ROOT, expected_head_sha=head, require_review=False
@@ -217,12 +220,15 @@ def run_tool(args):
     executable = ROOT / names[args.name]
     if not executable.is_file():
         raise DesignError(args.name + " CLI is missing; run openass design install-runtime")
-    return subprocess.call([str(executable), *args.arguments], cwd=ROOT)
+    arguments = args.arguments[1:] if args.arguments and args.arguments[0] == "--" else args.arguments
+    return subprocess.call([str(executable), *arguments], cwd=ROOT)
 
 
 def references(args):
     reference_lock = read_json("integrations/design-references.json")
     cache = ROOT / ".openass" / "references"
+    if not cache.resolve().is_relative_to(ROOT.resolve()) or cache.is_symlink():
+        raise DesignError("reference cache escapes the repository or is symlinked")
     if args.action == "fetch":
         fetched = []
         for reference in reference_lock["references"]:
@@ -233,6 +239,8 @@ def references(args):
                 )
                 request = urllib.request.Request(url, headers={"User-Agent": "open-ass-pinned-design-reference/1"})
                 with urllib.request.urlopen(request, timeout=30) as response:
+                    if urllib.parse.urlparse(response.geturl()).hostname != "raw.githubusercontent.com":
+                        raise DesignError("pinned reference redirected to an unapproved host")
                     payload = response.read(4_000_001)
                 if len(payload) > 4_000_000 or skills.blob_sha(payload) != item["git_blob"]:
                     raise DesignError("pinned reference failed Git blob verification: " + item["path"])
