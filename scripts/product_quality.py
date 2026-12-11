@@ -72,6 +72,7 @@ def inspect_html(text):
             "metrics":{"headings":audit.h1,"images":audit.images,"fields":len(audit.fields)}}
 
 DEFAULT_VIEWPORTS = (320, 390, 768, 1024, 1440)
+VIEWPORT_HEIGHTS = {320: 844, 390: 844, 768: 1024, 1024: 768, 1440: 900}
 SHA40 = re.compile(r"^[a-f0-9]{40}$")
 SHA64 = re.compile(r"^[a-f0-9]{64}$")
 
@@ -79,20 +80,26 @@ SHA64 = re.compile(r"^[a-f0-9]{64}$")
 def quality_plan(profile="design"):
     if profile not in ("web", "design"):
         raise QualityError("unknown product profile")
-    return {"profile": profile, "portable": True, "stages": [
-        {"step": "entry-gate", "role": "architect", "evidence": "project DESIGN.md, accepted issue, approved scope and source hashes"},
-        {"step": "research", "role": "design-researcher", "skills": ["refero-design", "ui-ux-pro-max"], "evidence": "pinned reference lock and synthesis"},
-        {"step": "specify", "role": "architect", "evidence": "design task, acceptance criteria, tokens, asset and copy locks"},
-        {"step": "owner-approval", "role": "reviewer", "evidence": "GitHub issue comment approving the design task before implementation"},
-        {"step": "art-direction", "role": "designer", "skills": ["frontend-design"], "evidence": "approved specimen and composition"},
-        {"step": "implementation", "role": "designer", "skills": ["design-taste-frontend"], "evidence": "scoped implementation against project tokens"},
-        {"step": "critique", "role": "design-critic", "skills": ["impeccable", "better-interface"], "evidence": "ranked critique and domain coverage"},
-        {"step": "motion-refinement", "role": "design-motion", "skills": ["emil-design-eng", "choreograph", "animation-performance"], "evidence": "purposeful motion and reduced-motion behavior"},
-        {"step": "technical-audit", "role": "qa", "skills": ["web-design-guidelines", "better-accessibility", "better-layout"], "evidence": "file-specific findings"},
-        {"step": "browser-accessibility", "role": "qa", "tools": ["playwright", "axe-core"], "evidence": "screenshots, diagnostics and WCAG 2.2 AA results at five widths"},
-        {"step": "independent-acceptance", "role": "reviewer", "evidence": "exact tested SHA, reference match and current-head GitHub approval"}
-    ], "routing": "Research establishes direction; implementation skills do not override the approved design; critique and QA are separate from implementation.",
-       "limitation": "A planned skill is not evidence that it was loaded or run. Missing capabilities must be reported as not installed or not run."}
+    return {
+        "profile": profile,
+        "portable": True,
+        "stages": [
+            {"step": "entry-gate", "role": "architect", "evidence": "project DESIGN.md, accepted issue, approved scope and source hashes"},
+            {"step": "research", "role": "design-researcher", "skills": ["refero-design", "ui-ux-pro-max"], "evidence": "source-verified reference lock and synthesis"},
+            {"step": "specify", "role": "design-director", "skills": ["frontend-design"], "evidence": "approved visual thesis, specimen and acceptance criteria"},
+            {"step": "owner-approval", "role": "reviewer", "evidence": "GitHub issue comment approving the design task before implementation"},
+            {"step": "implementation", "role": "design-engineer", "skills": ["design-taste-frontend"], "evidence": "scoped implementation against project tokens and components"},
+            {"step": "copy-review", "role": "writer", "skills": ["better-writing", "humanizer"], "evidence": "approved copy preserved and human-reviewed"},
+            {"step": "critique", "role": "design-critic", "skills": ["impeccable", "better-interface"], "evidence": "ranked critique and file-specific findings"},
+            {"step": "domain-review", "role": "design-domain-reviewer", "skills": ["better-accessibility", "better-layout", "better-writing", "better-typography", "better-colors", "better-ui", "better-motion", "viewport-audit"], "evidence": "separate domain coverage"},
+            {"step": "motion-refinement", "role": "design-motion", "skills": ["emil-design-eng", "choreograph", "animation-performance", "review-animations", "animation-vocabulary"], "evidence": "purposeful motion and reduced-motion behavior"},
+            {"step": "technical-audit", "role": "design-qa", "skills": ["web-design-guidelines"], "evidence": "pinned Vercel adapter and file-specific compliance findings"},
+            {"step": "browser-accessibility", "role": "design-qa", "tools": ["playwright", "axe-core"], "evidence": "exact-source screenshots, browser diagnostics and WCAG 2.2 AA results at five widths"},
+            {"step": "independent-acceptance", "role": "reviewer", "evidence": "tested SHA, reference match and current-head GitHub approval"}
+        ],
+        "routing": "Research establishes direction; implementation skills do not override the approved design; critique, domain review and QA are separate from implementation.",
+        "limitation": "A planned skill is not evidence that it was loaded or run. Missing capabilities must be reported as not installed or not run."
+    }
 
 
 def _safe_design_path(path):
@@ -184,10 +191,14 @@ def validate_design_task(document, expected_issue=None, require_approved=False, 
     tested = document.get("tested_sha")
     if tested is not None and (not isinstance(tested, str) or not SHA40.fullmatch(tested)):
         raise QualityError("tested_sha must be an exact Git commit SHA")
+    if status == "approved":
+        expected_comment_prefix = "https://github.com/" + issue.split("#", 1)[0] + "/issues/" + issue.split("#", 1)[1] + "#issuecomment-"
+        if not approval.get("reference", "").startswith(expected_comment_prefix):
+            raise QualityError("owner approval comment must belong to the canonical issue")
     if require_approved and (status != "approved" or approval.get("status") != "approved"):
         raise QualityError("visual implementation requires explicit owner-approved task")
-    if require_approved and not tested:
-        raise QualityError("approved visual PR task must identify tested_sha")
+    if not any(item.get("path") == "DESIGN.md" for item in document["source_of_truth"]):
+        raise QualityError("design task must pin the project DESIGN.md source of truth")
     return {"status": "design-task-validated", "issue": issue, "tested_sha": tested}
 
 
@@ -216,7 +227,7 @@ def verify_evidence(document, root=ROOT, expected_head_sha=None, require_review=
         raise QualityError("browser or accessibility checks did not pass")
     if not isinstance(document.get("task_id"), str) or not document["task_id"].strip():
         raise QualityError("evidence task_id missing")
-    if not isinstance(document.get("source_url"), str) or not document["source_url"].startswith(("http://", "https://", "file://")):
+    if not isinstance(document.get("source_url"), str) or not document["source_url"].startswith(("http://", "https://")):
         raise QualityError("evidence source_url missing or invalid")
     viewports = document.get("viewports")
     if not isinstance(viewports, list) or tuple(viewports) != DEFAULT_VIEWPORTS:
@@ -251,8 +262,10 @@ def verify_evidence(document, root=ROOT, expected_head_sha=None, require_review=
             if not raw.startswith(PNG) or len(raw) < 24:
                 raise QualityError("screenshot must be a valid PNG")
             width, height = struct.unpack(">II", raw[16:24])
-            if width != item.get("width") or width != viewport or height != item.get("height") or height < 200:
+            if width != item.get("width") or width != viewport or height != item.get("height") or height < VIEWPORT_HEIGHTS[viewport]:
                 raise QualityError("screenshot dimensions do not match declared viewport")
+            if item.get("viewport_height", VIEWPORT_HEIGHTS[viewport]) != VIEWPORT_HEIGHTS[viewport]:
+                raise QualityError("screenshot viewport height does not match the responsive test matrix")
             screenshots[viewport] = item
         else:
             raise QualityError("unknown evidence artifact kind")
@@ -268,6 +281,9 @@ def verify_evidence(document, root=ROOT, expected_head_sha=None, require_review=
         if not isinstance(check, dict) or type(check.get("viewport")) is not int:
             raise QualityError("invalid browser viewport check")
         check_viewports.append(check["viewport"])
+        viewport = check["viewport"]
+        if viewport not in VIEWPORT_HEIGHTS or check.get("viewport_height") != VIEWPORT_HEIGHTS[viewport]:
+            raise QualityError("browser report viewport height does not match the responsive test matrix")
         if check.get("horizontal_overflow") is not False or check.get("broken_images") != 0 or check.get("font_errors", 0) != 0:
             raise QualityError("browser report contains overflow, broken images or font errors")
     if set(check_viewports) != set(DEFAULT_VIEWPORTS) or len(set(check_viewports)) != len(DEFAULT_VIEWPORTS):
@@ -283,6 +299,13 @@ def verify_evidence(document, root=ROOT, expected_head_sha=None, require_review=
         raise QualityError("axe report missing violations array")
     if accessibility.get("viewport_coverage") != list(DEFAULT_VIEWPORTS):
         raise QualityError("axe report viewport coverage is incomplete")
+    if accessibility.get("standard") != "WCAG 2.2 AA axe-core tags":
+        raise QualityError("axe report must identify the WCAG 2.2 AA test standard")
+    if browser.get("target") != document.get("source_url"):
+        raise QualityError("browser report target does not match evidence source_url")
+    reduced = browser.get("reduced_motion")
+    if not isinstance(reduced, dict) or reduced.get("reduced_motion") is not True:
+        raise QualityError("reduced-motion behavior was not verified")
     blockers = [x for x in violations if isinstance(x, dict) and x.get("impact") in ("critical", "serious")]
     if blockers:
         raise QualityError("axe reports serious or critical WCAG violations")
@@ -294,6 +317,8 @@ def verify_evidence(document, root=ROOT, expected_head_sha=None, require_review=
             raise QualityError("independent visual review missing")
         if review.get("reviewed_sha") != head or not isinstance(review.get("reviewer"), str) or not review["reviewer"].strip():
             raise QualityError("visual review is not bound to the tested SHA")
+        if not SHA40.fullmatch(str(review.get("reviewed_sha", ""))):
+            raise QualityError("visual review must identify an exact Git commit SHA")
         if review.get("verdict") != "approved" or review.get("reference_match") != "pass":
             raise QualityError("visual review or reference alignment did not pass")
         if not isinstance(review.get("notes"), str) or len(review["notes"].strip()) < 20:
