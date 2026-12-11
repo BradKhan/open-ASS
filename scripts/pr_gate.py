@@ -32,6 +32,7 @@ CODE = ("scripts/", "tests/", ".agents/", "contracts/", "context/", "integration
 RISK = re.compile(r"(?im)^\s*Risk(?: class)?\s*:\s*(fast|standard|critical)\s*$")
 ISSUE = re.compile(r"(?im)^\s*Issue\s*:\s*(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#([1-9][0-9]*)\s*$")
 SHA40 = re.compile(r"^[a-f0-9]{40}$")
+SHA64 = re.compile(r"^[a-f0-9]{64}$")
 COMMENT_URL = re.compile(r"^https://github\.com/([^/]+/[^/]+)/issues/([1-9][0-9]*)#issuecomment-([0-9]+)$")
 VISUAL_EXTENSIONS = {
     ".css", ".scss", ".sass", ".less", ".html", ".htm", ".svg", ".png",
@@ -217,8 +218,14 @@ def verify_owner_approval(repo, issue_number, task, tested_sha):
         raise GateError("owner approval comment URL does not match the task manifest")
     if comment.get("user", {}).get("login", "").lower() != approver:
         raise GateError("owner approval author does not match the task manifest")
-    if "APPROVE DESIGN TASK" not in str(comment.get("body", "")).upper():
-        raise GateError("owner approval comment must contain explicit approval language")
+    task_hash = approval.get("task_sha256", "")
+    if not SHA64.fullmatch(str(task_hash)):
+        raise GateError("approved task does not contain a valid immutable content digest")
+    approval_line = re.compile(
+        r"(?im)^\\s*APPROVE DESIGN TASK\\s+" + re.escape(task_hash) + r"\\s*$"
+    )
+    if not approval_line.search(str(comment.get("body", ""))):
+        raise GateError("owner approval comment must approve the exact task digest")
     if not str(comment.get("issue_url", "")).endswith("/issues/" + str(issue_number)):
         raise GateError("owner approval comment is attached to a different issue")
     comment_time = _timestamp(comment.get("created_at"))
