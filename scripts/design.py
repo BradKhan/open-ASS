@@ -62,7 +62,7 @@ def check_contracts():
     except ImportError as exc:
         raise DesignError("install requirements-dev.txt to validate JSON schemas") from exc
     catalog = skills.load(ROOT)
-    for kind in ("design-task", "design-evidence"):
+    for kind in ("design-task", "design-evidence", "owners"):
         schema = read_json("contracts/" + kind + ".schema.json")
         fixture = read_json("examples/" + kind + ".json")
         jsonschema.Draft202012Validator.check_schema(schema)
