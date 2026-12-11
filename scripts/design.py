@@ -99,6 +99,20 @@ def install_skills(args):
     return 0
 
 
+def task_digest(args):
+    document = read_json(args.task)
+    product_quality.validate_design_task(
+        document, root=ROOT, expected_issue=args.issue, require_approved=False
+    )
+    digest = product_quality.design_task_digest(document)
+    print(json.dumps({
+        "task_sha256": digest,
+        "owner_approval_comment": "APPROVE DESIGN TASK " + digest,
+        "note": "Commit the draft task first. The owner approves this exact digest on its canonical GitHub issue."
+    }, indent=2))
+    return 0
+
+
 def validate_task(args):
     document = read_json(args.task)
     result = product_quality.validate_design_task(
@@ -279,6 +293,9 @@ def main(argv=None):
     install_parser.add_argument("--profile", action="append", default=[])
     plan_parser = sub.add_parser("plan", help="show stage-specific design workflow")
     plan_parser.add_argument("--profile", choices=("web", "design"), default="design")
+    digest_parser = sub.add_parser("task-digest", help="compute the immutable design task digest for owner approval")
+    digest_parser.add_argument("--task", required=True)
+    digest_parser.add_argument("--issue")
     task_parser = sub.add_parser("validate-task", help="validate task authority and source hashes")
     task_parser.add_argument("--task", required=True)
     task_parser.add_argument("--issue")
@@ -317,6 +334,8 @@ def main(argv=None):
         if args.command == "plan":
             print(json.dumps(product_quality.quality_plan(args.profile), indent=2))
             return 0
+        if args.command == "task-digest":
+            return task_digest(args)
         if args.command == "validate-task":
             return validate_task(args)
         if args.command == "validate-evidence":
