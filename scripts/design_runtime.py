@@ -53,6 +53,28 @@ def repo_path(value, label="runtime path", allow_final_symlink=False):
     return path
 
 
+def node_executable(lock):
+    node = shutil.which("node")
+    if not node:
+        raise RuntimeErrorDetail("Node.js is missing; install the pinned version " + lock["node"]["version"])
+    result = subprocess.run([node, "--version"], capture_output=True, text=True, check=False)
+    actual = result.stdout.strip().lstrip("v") if result.returncode == 0 else "failed"
+    if actual != lock["node"]["version"]:
+        raise RuntimeErrorDetail("Taste and design CLIs require Node " + lock["node"]["version"] + "; found " + actual)
+    return node
+
+
+def npm_executable(lock):
+    npm = shutil.which("npm")
+    if not npm:
+        raise RuntimeErrorDetail("npm is missing; install the pinned version " + lock["node"]["npm"])
+    result = subprocess.run([npm, "--version"], capture_output=True, text=True, check=False)
+    actual = result.stdout.strip() if result.returncode == 0 else "failed"
+    if actual != lock["node"]["npm"]:
+        raise RuntimeErrorDetail("design runtime requires npm " + lock["node"]["npm"] + "; found " + actual)
+    return npm
+
+
 def venv_python(lock):
     path = repo_path(lock["python"]["venv"], "Python virtual environment")
     return path / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
@@ -187,18 +209,11 @@ def doctor(as_json=False):
 
 def install_runtime():
     lock = load_lock()
-    node = shutil.which("node")
-    npm = shutil.which("npm")
-    if not node or not npm:
-        raise RuntimeErrorDetail("Node.js and npm must be installed manually; Open ASS never installs a global Node toolchain")
-    node_version = subprocess.run([node, "--version"], capture_output=True, text=True, check=False).stdout.strip().lstrip("v")
-    npm_version = subprocess.run([npm, "--version"], capture_output=True, text=True, check=False).stdout.strip()
-    if node_version != lock["node"]["version"] or npm_version != lock["node"]["npm"]:
-        raise RuntimeErrorDetail(
-            "runtime mismatch: required Node " + lock["node"]["version"] + " and npm " + lock["node"]["npm"] +
-            "; found Node " + node_version + " and npm " + npm_version +
-            ". Install the pinned versions manually, then rerun this explicit command."
-        )
+    try:
+        node = node_executable(lock)
+        npm = npm_executable(lock)
+    except RuntimeErrorDetail as exc:
+        raise RuntimeErrorDetail(str(exc) + ". Open ASS never installs a global Node toolchain.") from exc
     if sys.version_info < tuple(int(x) for x in lock["python"]["minimum"].split(".")) + (0,):
         raise RuntimeErrorDetail("Python " + lock["python"]["minimum"] + " or newer is required")
 
@@ -218,6 +233,9 @@ def install_runtime():
         },
     }
     package_path = runtime / "package.json"
+    for protected in (runtime / "node_modules", runtime / "package-lock.json"):
+        if protected.is_symlink():
+            raise RuntimeErrorDetail("refusing symlinked runtime installation path: " + str(protected.relative_to(ROOT)))
     if package_path.is_symlink():
         raise RuntimeErrorDetail("runtime package manifest must not be a symlink")
     desired = json.dumps(package, indent=2) + "\n"
