@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Pinned instruction-only Agent Skill registry and installer for Open ASS.
+"""Pinned Agent Skill registry and inert source-bundle installer for Open ASS.
 
-Installs reviewed *text* from GitHub commit SHAs without executing scripts.
-Git tree blob hashes are verified; existing or modified skill folders are not overwritten.
+Installs reviewed instructions, references, data and runtime source from exact Git commits.
+Every file is Git-blob and SHA-256 verified, written non-executable, and never run at install time.
+Existing or modified skill folders are not overwritten.
 """
 import argparse
 import hashlib
