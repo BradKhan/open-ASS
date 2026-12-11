@@ -230,7 +230,7 @@ def probe(source, axe, out, head_sha, viewports=DEFAULT_VIEWPORTS, task_id="manu
         "standard": "WCAG 2.2 AA axe-core tags"
     }
     browser_path, axe_path = out / "browser.json", out / "accessibility.json"
-    browser_path.write_text(json.dumps(browser_report, indent=2) + "\\n", encoding="utf-8")
+    browser_path.write_text(json.dumps(browser_report, indent=2) + "\n", encoding="utf-8")
     axe_path.write_text(json.dumps(accessibility_report, indent=2) + "\\n", encoding="utf-8")
     artifacts = [
         {"kind": "browser", "path": browser_path.relative_to(ROOT).as_posix(),
