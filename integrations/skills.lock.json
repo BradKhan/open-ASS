@@ -136,11 +136,7 @@
             "include": [
               "SKILL.md",
               "references/**",
-              "scripts/consistency.mjs",
-              "scripts/copy-lint.mjs",
-              "scripts/gate.mjs",
-              "scripts/perf.mjs",
-              "scripts/shoot.mjs",
+              "scripts/*.mjs",
               "assets/layout/*.mjs",
               "assets/layout/*.js",
               "assets/layout/*.css",
