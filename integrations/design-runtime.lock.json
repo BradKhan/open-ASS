@@ -7,25 +7,32 @@
   },
   "python": {
     "minimum": "3.11",
-    "playwright": "1.60.0",
+    "playwright": "1.66.0",
     "venv": ".openass/runtime/python"
   },
   "npm": {
-    "axe_core": "4.10.3",
+    "axe_core": "4.14.1",
     "impeccable": "4.13.8",
-    "ui-ux-pro-max-cli": "2.5.0"
+    "ui_ux_pro_max_cli": "2.15.0",
+    "playwright": "1.66.0",
+    "playwright_cli": "0.1.26"
   },
   "browser": {
     "engine": "Playwright-managed Chromium",
     "install": "python -m playwright install chromium",
-    "linux_system_dependencies": "Install Chromium system libraries through the OS package manager if Playwright reports missing libraries."
+    "linux_system_dependencies": "Install Chromium system libraries through the OS package manager only if Playwright reports missing libraries."
   },
   "taste": {
     "skill": "design-taste-frontend",
+    "version": "2.5.1",
     "entrypoint": "scripts/gate.mjs",
     "consistency": "scripts/consistency.mjs",
+    "copy_lint": "scripts/copy-lint.mjs",
     "layout": "assets/layout/check.mjs",
-    "chrome_environment": "CHROME_PATH"
+    "performance": "scripts/perf.mjs",
+    "screenshot": "scripts/shoot.mjs",
+    "chrome_environment": "CHROME_PATH",
+    "bundle_is_source_only": true
   },
   "install": {
     "npm_flags": [
@@ -36,13 +43,22 @@
     ],
     "npm_scripts_executed": false,
     "skill_install_executes_scripts": false,
-    "node_installed_automatically": false
+    "node_installed_automatically": false,
+    "python_environment_local": true,
+    "browser_download_requires_explicit_install_command": true
   },
   "paths": {
     "runtime": ".openass/runtime",
     "npm_project": ".openass/runtime/package.json",
     "axe": ".openass/runtime/node_modules/axe-core/axe.min.js",
     "impeccable": ".openass/runtime/node_modules/.bin/impeccable",
-    "uipro": ".openass/runtime/node_modules/.bin/uipro"
+    "uipro": ".openass/runtime/node_modules/.bin/uipro",
+    "playwright_cli": ".openass/runtime/node_modules/.bin/playwright-cli",
+    "playwright": ".openass/runtime/node_modules/.bin/playwright",
+    "python": ".openass/runtime/python/bin/python"
+  },
+  "references": {
+    "vercel_web_design_guidelines": "Reference-only pinned source in integrations/design-references.json; do not vendor upstream text.",
+    "refero": "Skill source is installed; live Refero MCP is separately configured and never assumed."
   }
 }
