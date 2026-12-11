@@ -134,16 +134,7 @@
           {
             "directory": "skills/taste-skill",
             "include": [
-              "SKILL.md",
-              "references/**",
-              "scripts/*.mjs",
-              "assets/layout/*.mjs",
-              "assets/layout/*.js",
-              "assets/layout/*.css",
-              "assets/layout/*.html",
-              "assets/layout/*.json",
-              "assets/system.css",
-              "library/*.json"
+              "**"
             ],
             "destination": "."
           },
