@@ -38,8 +38,23 @@ def run(command, *, cwd=ROOT, env=None, capture=False):
     return result
 
 
+def repo_path(value, label="runtime path"):
+    relative = Path(value)
+    if relative.is_absolute() or any(part in ("", ".", "..") for part in relative.parts):
+        raise RuntimeErrorDetail(label + " must be a confined relative path")
+    path = ROOT / relative
+    current = path
+    while current != ROOT and current != current.parent:
+        if current.is_symlink():
+            raise RuntimeErrorDetail(label + " contains a symlink: " + str(current.relative_to(ROOT)))
+        current = current.parent
+    if not path.resolve().is_relative_to(ROOT.resolve()):
+        raise RuntimeErrorDetail(label + " escapes the repository")
+    return path
+
+
 def venv_python(lock):
-    path = ROOT / lock["python"]["venv"]
+    path = repo_path(lock["python"]["venv"], "Python virtual environment")
     return path / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
@@ -49,6 +64,8 @@ def npm_package_path(runtime, name):
 
 def package_version(runtime, name):
     path = npm_package_path(runtime, name)
+    if path.is_symlink():
+        return "symlinked"
     if not path.is_file():
         return None
     try:
@@ -93,20 +110,22 @@ def skill_status():
 
 def doctor(as_json=False):
     lock = load_lock()
-    runtime = ROOT / lock["paths"]["runtime"]
+    runtime = repo_path(lock["paths"]["runtime"], "design runtime directory")
     checks = []
 
     node = shutil.which("node")
     npm = shutil.which("npm")
     python = sys.executable
     if node:
-        actual = subprocess.run([node, "--version"], capture_output=True, text=True, check=False).stdout.strip().lstrip("v")
-        checks.append({"name": "node", "ok": actual == lock["node"]["version"], "expected": lock["node"]["version"], "actual": actual})
+        result = subprocess.run([node, "--version"], capture_output=True, text=True, check=False)
+        actual = result.stdout.strip().lstrip("v") if result.returncode == 0 else "failed"
+        checks.append({"name": "node", "ok": result.returncode == 0 and actual == lock["node"]["version"], "expected": lock["node"]["version"], "actual": actual})
     else:
         checks.append({"name": "node", "ok": False, "expected": lock["node"]["version"], "actual": "missing"})
     if npm:
-        actual = subprocess.run([npm, "--version"], capture_output=True, text=True, check=False).stdout.strip()
-        checks.append({"name": "npm", "ok": actual == lock["node"]["npm"], "expected": lock["node"]["npm"], "actual": actual})
+        result = subprocess.run([npm, "--version"], capture_output=True, text=True, check=False)
+        actual = result.stdout.strip() if result.returncode == 0 else "failed"
+        checks.append({"name": "npm", "ok": result.returncode == 0 and actual == lock["node"]["npm"], "expected": lock["node"]["npm"], "actual": actual})
     else:
         checks.append({"name": "npm", "ok": False, "expected": lock["node"]["npm"], "actual": "missing"})
     py_actual = ".".join(map(str, sys.version_info[:3]))
@@ -124,11 +143,11 @@ def doctor(as_json=False):
         actual = package_version(runtime, name)
         checks.append({"name": "npm:" + name, "ok": actual == expected, "expected": expected, "actual": actual or "missing"})
     binaries = {
-        "impeccable": ROOT / lock["paths"]["impeccable"],
-        "uipro": ROOT / lock["paths"]["uipro"],
-        "playwright-cli": ROOT / lock["paths"]["playwright_cli"],
-        "playwright": ROOT / lock["paths"]["playwright"],
-        "axe-core": ROOT / lock["paths"]["axe"],
+        "impeccable": repo_path(lock["paths"]["impeccable"], "Impeccable executable"),
+        "uipro": repo_path(lock["paths"]["uipro"], "UI/UX Pro Max executable"),
+        "playwright-cli": repo_path(lock["paths"]["playwright_cli"], "Playwright CLI executable"),
+        "playwright": repo_path(lock["paths"]["playwright"], "Playwright executable"),
+        "axe-core": repo_path(lock["paths"]["axe"], "axe-core script"),
     }
     for name, path in binaries.items():
         exists = path.is_file()
@@ -183,7 +202,7 @@ def install_runtime():
     if sys.version_info < tuple(int(x) for x in lock["python"]["minimum"].split(".")) + (0,):
         raise RuntimeErrorDetail("Python " + lock["python"]["minimum"] + " or newer is required")
 
-    runtime = ROOT / lock["paths"]["runtime"]
+    runtime = repo_path(lock["paths"]["runtime"], "design runtime directory")
     runtime.mkdir(parents=True, exist_ok=True)
     package = {
         "name": "open-ass-design-runtime",
@@ -199,6 +218,8 @@ def install_runtime():
         },
     }
     package_path = runtime / "package.json"
+    if package_path.is_symlink():
+        raise RuntimeErrorDetail("runtime package manifest must not be a symlink")
     desired = json.dumps(package, indent=2) + "\n"
     if package_path.exists() and package_path.read_text(encoding="utf-8") != desired:
         raise RuntimeErrorDetail("runtime package manifest drifted; inspect and remove .openass/runtime explicitly before reinstalling")
@@ -221,7 +242,7 @@ def install_runtime():
     print("Downloading Playwright Chromium. This step runs only because install-runtime was explicitly invoked.")
     run([str(pyvenv), "-m", "playwright", "install", "chromium"])
     doctor()
-    print("Runtime installation complete. Install the pinned skill bundles separately with the design profiles in docs/skills.md.")
+    print("Runtime installation commands completed. Install the pinned skill bundles separately, then rerun design doctor for end-to-end readiness.")
     return 0
 
 
