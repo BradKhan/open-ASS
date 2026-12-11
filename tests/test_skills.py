@@ -67,7 +67,7 @@ class SkillCatalogTests(unittest.TestCase):
         } <= {x["id"] for x in catalog["skills"]})
         taste = next(x for x in catalog["skills"] if x["id"] == "design-taste-frontend")
         self.assertEqual(taste["bundle"]["sources"][0]["directory"], "skills/taste-skill")
-        self.assertEqual(taste["bundle"]["sources"][0]["include"], ["**"])
+        self.assertEqual(taste["bundle"]["sources"][0]["include"], ["SKILL.md", "**"])
         self.assertEqual(taste["bundle"]["sources"][1]["include"], ["LICENSE"])
         self.assertEqual(skills.MAX_FILES, 2200)
         self.assertIn(".webp", skills.ALLOWED_EXT)
