@@ -33,7 +33,8 @@
     "status": "pending",
     "approver": "",
     "reference": "",
-    "approved_at": ""
+    "approved_at": "",
+    "task_sha256": ""
   },
   "tested_sha": null
 }
