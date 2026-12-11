@@ -19,7 +19,7 @@ Before working, read root `CONTEXT.md` and select one stage from `context/routes
 
 ## Skills and task selection
 
-External Agent Skills are listed in `integrations/skills.lock.json`; install pinned instruction-only profiles explicitly using `python3 scripts/skills.py install --profile <name>`. Never download or execute arbitrary skill scripts as part of a task. Select the few applicable skills for the current ICM stage; don't auto-load every installed skill. Use one accepted planning workflow (Spec Kit when useful) and reserve Superpowers for complementary implementation/review. Apply Taste before Impeccable on design-oriented web tasks, Vercel guidelines for UI review, and Playwright for actual browser evidence when its CLI is available. `python3 scripts/skills.py check` validates the catalog and installed snapshots; it does not grant trust to any skill text.
+External Agent Skills are listed in `integrations/skills.lock.json`; install pinned responsibility-specific profiles explicitly using `python3 scripts/skills.py install --profile <name>`. Bundles may contain instructions, references, data and runtime source, but installation verifies and writes them as non-executable data. No downloaded script runs during installation. Select only the skills needed for the current ICM stage; do not concatenate every skill into one prompt. Use one accepted planning workflow (Spec Kit when useful) and reserve Superpowers for complementary implementation/review. Taste is the implementation/checking method, Impeccable is a critique tool, Better skills provide separate domain reviews, Vercel guidelines use the reference-only adapter, and Playwright/axe provide observed browser evidence. `python3 scripts/skills.py check` validates catalog and installed provenance; it does not prove a skill was used.
 
 ## Executable tooling
 
@@ -28,3 +28,18 @@ Open ASS's operating commands live in `scripts/openass.py`. Use `python3 scripts
 The local MCP server (`scripts/mcp_server.py`) exposes read-only context, agent and skill metadata, and no shell or write tools. External MCPs with GitHub/cloud/browser writes require user-authorized scoped credentials.
 
 On pull requests, include one `Issue: #number`, one `Risk: fast|standard|critical`, and `Verification: ...` line. Critical changes also require `Security review: ...`. `pr-policy` escalates sensitive-file changes; required checks and approvals must be enforced through GitHub rulesets. After independent review, use `scripts/attest.py` to inspect current-head evidence. Never interpret PR body declarations as owner approval.
+
+
+## Mandatory visual design entry gate
+
+For any change to a visual interface, layout, typography, color, interaction, animation, iconography, illustration, photography, or other design asset:
+
+1. Read docs/design-workflow.md, the project DESIGN.md, the accepted issue, current tokens/components, and all relevant source-of-truth files.
+2. If the project has no DESIGN.md, create it from templates/DESIGN.md and fill the authoritative decisions before implementation.
+3. Create design/tasks/<issue>.json from contracts/design-task.schema.json. Pin the source files and SHA-256 hashes. Obtain explicit owner approval in the canonical GitHub issue before visual implementation.
+4. Research and approve the visual direction before a redesign. For refinements, preserve the incumbent identity and change only the accepted scope.
+5. Install only the needed pinned skill profiles. Install runtime dependencies separately with python3 scripts/openass.py design install-runtime. Skill files remain inert until an explicit tool command is run.
+6. Capture the final exact code commit with python3 scripts/openass.py design capture, inspect every screenshot and report, and record independent review. Visual PRs require evidence and a current-head GitHub approval from someone other than the author.
+7. Never claim a browser, skill, checker, or CLI was run unless its actual output is available. A successful build is not visual acceptance.
+
+If the task or design authority is missing, stop before UI implementation. Read-only discovery, research, and specification may continue. GitHub Actions are optional; the workflow must remain usable from a local machine, VPS, or any connected repository agent without relying on paid Actions.
