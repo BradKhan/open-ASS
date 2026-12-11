@@ -141,7 +141,11 @@
               "scripts/gate.mjs",
               "scripts/perf.mjs",
               "scripts/shoot.mjs",
-              "assets/layout/**",
+              "assets/layout/*.mjs",
+              "assets/layout/*.js",
+              "assets/layout/*.css",
+              "assets/layout/*.html",
+              "assets/layout/*.json",
               "assets/system.css",
               "library/*.json"
             ],
