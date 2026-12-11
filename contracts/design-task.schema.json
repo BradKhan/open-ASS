@@ -21,7 +21,7 @@
     },
     "canonical_issue": {
       "type": "string",
-      "pattern": "^[^/\\\\s]+/[^#\\\\s]+#[1-9][0-9]*$"
+      "pattern": "^[^/\\s]+/[^#\\s]+#[1-9][0-9]*$"
     },
     "goal": {
       "type": "string",
