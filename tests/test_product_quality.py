@@ -148,8 +148,10 @@ class QualityTests(unittest.TestCase):
                     "approver": "project-owner",
                     "reference": "https://github.com/example-org/example-project/issues/42#issuecomment-12345",
                     "approved_at": "2026-12-11T10:00:00Z",
+                    "task_sha256": "",
                 },
             }
+            document["approval"]["task_sha256"] = q.design_task_digest(document)
             result = q.validate_design_task(document, expected_issue=42, require_approved=True, root=root)
             self.assertEqual(result["status"], "design-task-validated")
 
@@ -173,10 +175,32 @@ class QualityTests(unittest.TestCase):
                     "approver": "owner",
                     "reference": "https://github.com/example-org/example-project/issues/43#issuecomment-12345",
                     "approved_at": "2026-12-11T10:00:00Z",
+                    "task_sha256": "",
                 },
             }
+            document["approval"]["task_sha256"] = q.design_task_digest(document)
             with self.assertRaisesRegex(q.QualityError, "belong to the canonical issue"):
                 q.validate_design_task(document, expected_issue=42, require_approved=True, root=root)
+
+    def test_task_digest_binds_immutable_scope_but_not_approval_metadata(self):
+        document = {
+            "version": 1,
+            "canonical_issue": "example-org/example-project#42",
+            "goal": "Refine the product landing page while preserving its established identity and content hierarchy.",
+            "scope": ["Hero composition"],
+            "constraints": ["Preserve approved copy"],
+            "acceptance": ["No horizontal overflow"],
+            "source_of_truth": [{"path": "DESIGN.md", "sha256": "a" * 64, "role": "authority"}],
+            "references": [{"id": "ref", "source": "Approved", "url": "https://example.com", "traits": ["hierarchy"]}],
+            "status": "draft",
+            "approval": {"status": "pending", "task_sha256": ""},
+        }
+        digest = q.design_task_digest(document)
+        document["status"] = "approved"
+        document["approval"] = {"status": "approved", "task_sha256": digest}
+        self.assertEqual(q.design_task_digest(document), digest)
+        document["scope"].append("Primary CTA")
+        self.assertNotEqual(q.design_task_digest(document), digest)
 
     def test_task_rejects_stale_source_hash(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -192,7 +216,7 @@ class QualityTests(unittest.TestCase):
                 "source_of_truth": [{"path": "DESIGN.md", "sha256": hashlib.sha256(b"# Initial\n").hexdigest(), "role": "authority"}],
                 "references": [{"id": "ref", "source": "Approved", "url": "https://example.com", "traits": ["hierarchy"]}],
                 "status": "draft",
-                "approval": {"status": "pending", "approver": "", "reference": "", "approved_at": ""},
+                "approval": {"status": "pending", "approver": "", "reference": "", "approved_at": "", "task_sha256": ""},
             }
             (root / "DESIGN.md").write_text("# Changed\n")
             with self.assertRaisesRegex(q.QualityError, "hash mismatch"):
