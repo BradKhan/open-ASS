@@ -5,17 +5,22 @@ This captures a supplied local HTML file or an already-running application URL.
 It never starts or executes the application itself.
 """
 import argparse
+import functools
+import http.server
 import hashlib
 import json
 import re
 import struct
+import subprocess
 import sys
+import threading
 import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PNG = b"\x89PNG\r\n\x1a\n"
 DEFAULT_VIEWPORTS = (320, 390, 768, 1024, 1440)
+VIEWPORT_HEIGHTS = {320: 844, 390: 844, 768: 1024, 1024: 768, 1440: 900}
 
 
 def safe_url(value):
@@ -41,9 +46,31 @@ def png_dimensions(raw):
     return struct.unpack(">II", raw[16:24])
 
 
+def _local_server(html):
+    html = Path(html)
+    if not html.is_file() or html.is_symlink():
+        raise BrowserError("missing or symlinked HTML source")
+    resolved = html.resolve()
+    if not resolved.is_relative_to(ROOT.resolve()):
+        raise BrowserError("local HTML source must be inside the repository")
+    class QuietHandler(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, format_string, *args):
+            return
+    handler = functools.partial(QuietHandler, directory=str(resolved.parent))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    server.daemon_threads = True
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    target = "http://127.0.0.1:" + str(server.server_port) + "/" + urllib.parse.quote(resolved.name)
+    return server, thread, target
+
+
 def probe(source, axe, out, head_sha, reviewer=None, viewports=DEFAULT_VIEWPORTS, task_id="manual"):
     if not re.fullmatch(r"[a-f0-9]{40}", str(head_sha)):
         raise BrowserError("requires exact Git revision")
+    current = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=False)
+    if current.returncode or current.stdout.strip() != head_sha:
+        raise BrowserError("capture SHA must equal the current checked-out Git HEAD")
     if not isinstance(viewports, (tuple, list)) or tuple(viewports) != DEFAULT_VIEWPORTS:
         raise BrowserError("required viewports are 320, 390, 768, 1024 and 1440")
     axe = Path(axe)
@@ -51,138 +78,151 @@ def probe(source, axe, out, head_sha, reviewer=None, viewports=DEFAULT_VIEWPORTS
         raise BrowserError("missing pinned local axe-core script")
     if not isinstance(task_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", task_id):
         raise BrowserError("invalid task ID")
-    if isinstance(source, Path):
-        html = source
-        if not html.is_file() or html.is_symlink():
-            raise BrowserError("missing or symlinked HTML source")
-        target = html.resolve().as_uri()
+    raw_source = str(source)
+    local_html = None
+    if raw_source.startswith(("https://", "http://")):
+        target = raw_source
     else:
-        raw_source = str(source)
-        if raw_source.startswith(("https://", "http://")):
-            target = raw_source
-            html = None
-        else:
-            html = Path(raw_source)
-            if not html.is_file() or html.is_symlink():
-                raise BrowserError("source must be a local HTML file or HTTP(S) URL")
-            target = html.resolve().as_uri()
+        local_html = Path(raw_source)
+        target = None
     out = Path(out)
     if not out.resolve().is_relative_to(ROOT.resolve()) or out.is_symlink():
         raise BrowserError("artifact directory escapes repository or is a symlink")
+    out.mkdir(parents=True, exist_ok=True)
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as exc:
-        raise BrowserError("install requirements-dev.txt and Playwright Chromium") from exc
-    out.mkdir(parents=True, exist_ok=True)
+        raise BrowserError("run openass design install-runtime") from exc
+
+    server = thread = None
+    if local_html is not None:
+        server, thread, target = _local_server(local_html)
+
     console_errors, page_errors, failed_requests, failed_responses = [], [], [], []
     checks, screenshots, violations, passes, incomplete = [], [], [], [], []
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=True)
-        context = browser.new_context(viewport={"width": DEFAULT_VIEWPORTS[0], "height": 900},
-                                      device_scale_factor=1, reduced_motion="no-preference")
-        page = context.new_page()
-        page.on("console", lambda message: console_errors.append(message.text[:1000])
-                if message.type == "error" else None)
-        page.on("pageerror", lambda error: page_errors.append(str(error)[:1000]))
-        page.on("requestfailed", lambda request: failed_requests.append({
-            "url": safe_url(request.url), "failure": (request.failure or "")[:300]
-        }))
-        page.on("response", lambda response: failed_responses.append({
-            "url": safe_url(response.url), "status": response.status
-        }) if response.status >= 400 else None)
-        try:
-            page.goto(target, wait_until="networkidle", timeout=60000)
-            page.add_script_tag(path=str(axe.resolve()))
-            page.evaluate("document.fonts.ready.then(() => true)")
-            for width in DEFAULT_VIEWPORTS:
-                page.set_viewport_size({"width": width, "height": 900})
-                page.evaluate("window.scrollTo(0, 0)")
-                page.wait_for_timeout(250)
-                # Trigger lazy-loaded media before measuring and capturing.
-                page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-                page.wait_for_timeout(250)
-                page.evaluate("window.scrollTo(0, 0)")
-                page.wait_for_timeout(100)
-                metrics = page.evaluate("""() => {
-                  const doc = document.documentElement, body = document.body;
-                  const images = [...document.images].map(i => ({
-                    src: i.currentSrc || i.src, complete: i.complete,
-                    naturalWidth: i.naturalWidth, naturalHeight: i.naturalHeight
-                  }));
-                  const fonts = [...document.fonts].map(f => ({
-                    family: f.family, weight: f.weight, style: f.style, status: f.status
-                  }));
-                  const documentWidth = Math.max(doc.scrollWidth, body ? body.scrollWidth : 0);
-                  return {
-                    title: document.title,
-                    h1_count: document.querySelectorAll('h1').length,
-                    viewport: window.innerWidth,
-                    viewport_height: window.innerHeight,
-                    document_width: documentWidth,
-                    horizontal_overflow: documentWidth > window.innerWidth + 1,
-                    broken_images: images.filter(i => !i.complete || i.naturalWidth === 0).length,
-                    images,
-                    font_errors: fonts.filter(f => f.status === 'error').length,
-                    font_status: document.fonts.status,
-                    fonts,
-                    document_height: Math.max(doc.scrollHeight, body ? body.scrollHeight : 0)
-                  };
-                }""")
-                metrics["viewport"] = width
-                metrics["console_error_count"] = len(console_errors)
-                metrics["page_error_count"] = len(page_errors)
-                metrics["failed_request_count"] = len(failed_requests)
-                checks.append(metrics)
-                axe_result = page.evaluate("""async () => {
-                  const r = await axe.run(document, {runOnly: {type: 'tag', values: [
-                    'wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa'
-                  ]}});
-                  return {
-                    violations: r.violations.map(v => ({
-                      id: v.id, impact: v.impact, help: v.help,
-                      helpUrl: v.helpUrl, nodes: v.nodes.length
-                    })),
-                    passes: r.passes.map(v => v.id),
-                    incomplete: r.incomplete.map(v => v.id)
-                  };
-                }""")
-                violations.extend(dict(item, viewport=width) for item in axe_result["violations"])
-                passes.extend(dict(id=item, viewport=width) for item in axe_result["passes"])
-                incomplete.extend(dict(id=item, viewport=width) for item in axe_result["incomplete"])
-                image_name = f"viewport-{width}.png"
-                image_path = out / image_name
-                page.screenshot(path=str(image_path), full_page=True, animations="disabled")
-                raw = image_path.read_bytes()
-                image_width, image_height = png_dimensions(raw)
-                if image_width != width:
-                    raise BrowserError("captured screenshot width differs from requested viewport")
-                screenshots.append({
-                    "kind": "screenshot", "viewport": width, "width": image_width,
-                    "height": image_height, "path": image_path.relative_to(ROOT).as_posix(),
-                    "sha256": hashlib.sha256(raw).hexdigest()
-                })
-            # Respect and capture reduced-motion behavior as a separate observation.
-            page.emulate_media(reduced_motion="reduce")
-            page.set_viewport_size({"width": 1440, "height": 900})
-            page.wait_for_timeout(150)
-            reduced = page.evaluate("""() => ({
-              reduced_motion: matchMedia('(prefers-reduced-motion: reduce)').matches,
-              title: document.title,
-              animations: [...document.getAnimations()].filter(a => a.playState === 'running').length
-            })""")
-        finally:
-            browser.close()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            context = browser.new_context(
+                viewport={"width": 320, "height": VIEWPORT_HEIGHTS[320]},
+                device_scale_factor=1, reduced_motion="no-preference"
+            )
+            page = context.new_page()
+            page.on("console", lambda message: console_errors.append(message.text[:1000])
+                    if message.type == "error" else None)
+            page.on("pageerror", lambda error: page_errors.append(str(error)[:1000]))
+            page.on("requestfailed", lambda request: failed_requests.append({
+                "url": safe_url(request.url), "failure": (request.failure or "")[:300]
+            }))
+            page.on("response", lambda response: failed_responses.append({
+                "url": safe_url(response.url), "status": response.status
+            }) if response.status >= 400 else None)
+            try:
+                page.goto(target, wait_until="networkidle", timeout=60000)
+                page.add_script_tag(path=str(axe.resolve()))
+                page.evaluate("document.fonts.ready.then(() => true)")
+                for width in DEFAULT_VIEWPORTS:
+                    height = VIEWPORT_HEIGHTS[width]
+                    page.set_viewport_size({"width": width, "height": height})
+                    page.evaluate("window.scrollTo(0, 0)")
+                    page.wait_for_timeout(250)
+                    # Trigger lazy-loaded media, then wait for image decode and fonts.
+                    page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                    page.wait_for_timeout(300)
+                    page.evaluate("""async () => {
+                      await document.fonts.ready;
+                      await Promise.all([...document.images].map(i => i.decode().catch(() => null)));
+                    }""")
+                    page.evaluate("window.scrollTo(0, 0)")
+                    page.wait_for_timeout(100)
+                    metrics = page.evaluate("""() => {
+                      const doc = document.documentElement, body = document.body;
+                      const images = [...document.images].map(i => ({
+                        src: i.currentSrc || i.src, complete: i.complete,
+                        naturalWidth: i.naturalWidth, naturalHeight: i.naturalHeight
+                      }));
+                      const fonts = [...document.fonts].map(f => ({
+                        family: f.family, weight: f.weight, style: f.style, status: f.status
+                      }));
+                      const documentWidth = Math.max(doc.scrollWidth, body ? body.scrollWidth : 0);
+                      return {
+                        title: document.title,
+                        h1_count: document.querySelectorAll('h1').length,
+                        viewport: window.innerWidth,
+                        viewport_height: window.innerHeight,
+                        document_width: documentWidth,
+                        horizontal_overflow: documentWidth > window.innerWidth + 1,
+                        broken_images: images.filter(i => !i.complete || i.naturalWidth === 0).length,
+                        images,
+                        font_errors: fonts.filter(f => f.status === 'error').length,
+                        font_status: document.fonts.status,
+                        fonts,
+                        document_height: Math.max(doc.scrollHeight, body ? body.scrollHeight : 0)
+                      };
+                    }""")
+                    metrics["viewport"] = width
+                    metrics["viewport_height"] = height
+                    metrics["console_error_count"] = len(console_errors)
+                    metrics["page_error_count"] = len(page_errors)
+                    metrics["failed_request_count"] = len(failed_requests)
+                    checks.append(metrics)
+                    axe_result = page.evaluate("""async () => {
+                      const r = await axe.run(document, {runOnly: {type: 'tag', values: [
+                        'wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa'
+                      ]}});
+                      return {
+                        violations: r.violations.map(v => ({
+                          id: v.id, impact: v.impact, help: v.help,
+                          helpUrl: v.helpUrl, nodes: v.nodes.length
+                        })),
+                        passes: r.passes.map(v => v.id),
+                        incomplete: r.incomplete.map(v => v.id)
+                      };
+                    }""")
+                    violations.extend(dict(item, viewport=width) for item in axe_result["violations"])
+                    passes.extend(dict(id=item, viewport=width) for item in axe_result["passes"])
+                    incomplete.extend(dict(id=item, viewport=width) for item in axe_result["incomplete"])
+                    image_name = f"viewport-{width}.png"
+                    image_path = out / image_name
+                    page.screenshot(path=str(image_path), full_page=True, animations="disabled")
+                    raw = image_path.read_bytes()
+                    image_width, image_height = png_dimensions(raw)
+                    if image_width != width or image_height < height:
+                        raise BrowserError("captured screenshot dimensions differ from requested viewport")
+                    screenshots.append({
+                        "kind": "screenshot", "viewport": width, "width": image_width,
+                        "height": image_height, "viewport_height": height,
+                        "path": image_path.relative_to(ROOT).as_posix(),
+                        "sha256": hashlib.sha256(raw).hexdigest()
+                    })
+                page.emulate_media(reduced_motion="reduce")
+                page.set_viewport_size({"width": 1440, "height": VIEWPORT_HEIGHTS[1440]})
+                page.wait_for_timeout(150)
+                reduced = page.evaluate("""() => ({
+                  reduced_motion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+                  title: document.title,
+                  animations: [...document.getAnimations()].filter(a => a.playState === 'running').length
+                })""")
+            finally:
+                browser.close()
+    finally:
+        if server is not None:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+
     blockers = [v for v in violations if v.get("impact") in ("critical", "serious")]
     browser_passed = bool(checks) and all(
         x.get("title") and x.get("h1_count") == 1
         and x.get("horizontal_overflow") is False and x.get("broken_images") == 0
+        and x.get("font_errors") == 0
         for x in checks
     ) and not page_errors and not failed_requests and not failed_responses
     browser_report = {
         "passed": browser_passed, "target": safe_url(target), "checks": checks,
         "console_errors": console_errors, "page_errors": page_errors,
         "failed_requests": failed_requests, "failed_responses": failed_responses, "reduced_motion": reduced,
-        "notes": "Console errors are reported for review. Page errors, failed requests, horizontal overflow and broken images block."
+        "notes": "Console errors are reported for review. Page errors, failed requests, failed responses, overflow, broken images and font errors block."
     }
     accessibility_report = {
         "violations": violations, "passes": passes, "incomplete": incomplete,
@@ -190,8 +230,8 @@ def probe(source, axe, out, head_sha, reviewer=None, viewports=DEFAULT_VIEWPORTS
         "standard": "WCAG 2.2 AA axe-core tags"
     }
     browser_path, axe_path = out / "browser.json", out / "accessibility.json"
-    browser_path.write_text(json.dumps(browser_report, indent=2) + "\n", encoding="utf-8")
-    axe_path.write_text(json.dumps(accessibility_report, indent=2) + "\n", encoding="utf-8")
+    browser_path.write_text(json.dumps(browser_report, indent=2) + "\\n", encoding="utf-8")
+    axe_path.write_text(json.dumps(accessibility_report, indent=2) + "\\n", encoding="utf-8")
     artifacts = [
         {"kind": "browser", "path": browser_path.relative_to(ROOT).as_posix(),
          "sha256": hashlib.sha256(browser_path.read_bytes()).hexdigest()},
@@ -204,15 +244,17 @@ def probe(source, axe, out, head_sha, reviewer=None, viewports=DEFAULT_VIEWPORTS
         "version": 1, "task_id": task_id, "head_sha": head_sha, "test_exit": test_exit,
         "source_url": safe_url(target), "viewports": list(DEFAULT_VIEWPORTS), "artifacts": artifacts,
         "review": {
-            "reviewed": False, "reviewer": reviewer or "", "reviewed_sha": "",
+            "reviewed": False, "reviewer": "", "reviewed_sha": "",
             "verdict": "pending", "reference_match": "not-reviewed",
             "notes": "Browser capture does not constitute visual or independent review."
         }
     }
     manifest_path = out / "manifest.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
     return {"browser": browser_report, "accessibility": accessibility_report,
             "manifest": manifest_path.relative_to(ROOT).as_posix()}
+
+
 
 
 def main():
