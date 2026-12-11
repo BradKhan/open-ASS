@@ -18,7 +18,7 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = "integrations/skills.lock.json"
 ALLOWED_EXT = {".md", ".txt", ".json", ".yaml", ".yml", ".toml", ".mjs", ".js", ".cjs", ".py", ".css", ".scss", ".html", ".csv", ".svg", ".glsl", ".vert", ".frag", ".xml", ".ts", ".tsx", ".jsx", ".sh", ".cmd", ".ini", ".sql", ".graphql", ".gql", ".mdx", ".rst"}
-ALLOWED_NAMES = {"impeccable"}
+ALLOWED_NAMES = {"impeccable", "VERSION"}
 LICENSE_NAMES = {"LICENSE", "LICENSE.txt", "LICENSE.md", "COPYING", "COPYING.txt",
                  "COPYING.md", "NOTICE", "NOTICE.txt", "NOTICE.md"}
 MAX_FILES = 1200
