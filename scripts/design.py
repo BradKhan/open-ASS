@@ -208,9 +208,9 @@ def taste(args):
     lock = design_runtime.load_lock()
     skill_dir = ROOT / ".agents" / "skills" / "design-taste-frontend"
     gate = skill_dir / lock["taste"]["entrypoint"]
-    node = shutil.which("node")
+    node = design_runtime.node_executable(lock)
     python = design_runtime.venv_python(lock)
-    if not gate.is_file() or not node or not python.is_file():
+    if not gate.is_file() or not python.is_file():
         raise DesignError("Taste bundle or runtime missing; install design skill profiles and design runtime")
     chrome, error = design_runtime.chromium_path(python)
     if not chrome or not chrome.is_file():
