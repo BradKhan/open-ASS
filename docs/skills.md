@@ -9,12 +9,13 @@ Open ASS installs third-party Agent Skills as pinned source bundles. A bundle ma
 | design-research | Refero reference research and UI/UX Pro Max searchable design intelligence |
 | design-build | Anthropic Frontend Design and Taste implementation/checking |
 | design-critique | Impeccable critique and Better Interface review |
+| design-domain-review | Separate accessibility, layout, writing, typography, color, UI, motion and viewport reviews |
 | design-motion | Emil design engineering, choreography, and motion review |
-| design-qa | Technical web guidance, accessibility, layout, typography, color, UI, writing, and motion checks |
+| design-qa | Vercel technical adapter and Playwright browser verification |
 
 Install the design profiles together:
 
-    python3 scripts/openass.py skills install --profile design-research --profile design-build --profile design-critique --profile design-motion --profile design-qa
+    python3 scripts/openass.py design install-skills
 
 The source bundles are opt-in. They are not automatically concatenated into model context, and downloaded scripts are never executed during installation.
 
@@ -32,14 +33,15 @@ The runtime installer requires the exact Node/npm versions in integrations/desig
 
     python3 scripts/openass.py design plan
     python3 scripts/openass.py design doctor
+    python3 scripts/openass.py design taste --target http://localhost:3000 --arm --kind software --category "your product" --primary "Talk to us"
     python3 scripts/openass.py design taste --target http://localhost:3000
     python3 scripts/openass.py design tool impeccable --help
     python3 scripts/openass.py design tool uipro --help
     python3 scripts/openass.py design capture --url http://localhost:3000 --task-id 42
-    python3 scripts/openass.py design validate-task design/tasks/42.json --issue 42 --approved
-    python3 scripts/openass.py design validate-evidence design/evidence/42/manifest.json
+    python3 scripts/openass.py design validate-task --task design/tasks/42.json --issue 42 --require-approved
+    python3 scripts/openass.py design validate-evidence --evidence design/evidence/42.json --require-review
 
-Taste's finish gate is invoked manually. Open ASS does not install Claude, Codex, Hermes, shell, or Git hooks on the user's behalf. The gate's state and browser profiles live in ignored .taste-skill/ directories.
+Taste's finish gate is invoked manually. Open ASS does not install Claude, Codex, Hermes, shell, or Git hooks on the user's behalf. Its local state remains in ignored .taste-skill/ directories. The capture command requires an owner-approved task and writes an evidence manifest at design/evidence/<issue>.json plus artifacts under design/evidence/<issue>/.
 
 ## Security and provenance
 
