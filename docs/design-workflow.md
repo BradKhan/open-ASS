@@ -20,9 +20,10 @@ Before a visual change:
 1. Read the root operating contract, the linked issue, the project `DESIGN.md`, current source-of-truth files, relevant ADRs, and approved assets.
 2. Identify the actual application stack, preview method, design tokens, component system, breakpoints, and existing visual language.
 3. Confirm whether the task is refinement or redesign. Refinement preserves incumbent identity and everything outside scope. A redesign requires an explicit brief and approved new direction.
-4. Create `design/tasks/<issue-number>.json` from `contracts/design-task.schema.json`. It must name scope, goal, constraints, source files and hashes, visual references, acceptance criteria, and owner approval.
-5. For a new visual direction or major redesign, create a reference lock and specimen board before production UI code. The user approves the direction before implementation.
-6. If any gate is missing, stop before UI implementation. Continue only read-only discovery, research, and specification.
+4. Create `design/tasks/<issue-number>.json` from `contracts/design-task.schema.json` in draft state. It must name scope, goal, constraints, source files and hashes, visual references, and acceptance criteria.
+5. Commit the draft task, then run `python3 scripts/openass.py design task-digest --task design/tasks/<issue-number>.json`. The owner must post the exact returned `APPROVE DESIGN TASK <sha256>` line on the canonical GitHub issue. Record that comment URL, author, timestamp, and digest in the task approval block. Do not alter any digest-bound field after approval.
+6. For a new visual direction or major redesign, create a reference lock and specimen board before production UI code. The user approves the direction before implementation.
+7. If any gate is missing, stop before UI implementation. Continue only read-only discovery, research, and specification.
 
 ## Research and synthesis
 
@@ -75,7 +76,7 @@ A missing tool or skill is recorded as **Not installed** or **Not run**. It is n
 
 Visual PRs must include:
 
-- An owner-approved task manifest at design/tasks/<issue>.json. The canonical issue comment must predate the tested implementation commit, and the manifest must be present and unchanged at that commit. Its source-of-truth paths and SHA-256 hashes are verified there.
+- An owner-approved task manifest at design/tasks/<issue>.json. The canonical issue comment must contain the exact immutable task digest, be authored by an allowlisted owner, and predate the tested implementation commit. The digest covers the goal, scope, constraints, acceptance criteria, source hashes, and reference lock. The manifest must be present and unchanged at the tested commit.
 - An evidence manifest at design/evidence/<issue>.json. Its head_sha names the exact code commit that was rendered. Do not try to put a commit's own SHA inside the same commit.
 - Screenshots at 320, 390, 768, 1024, and 1440 CSS pixels.
 - Browser diagnostics and axe results.
@@ -118,6 +119,7 @@ After the task is approved and the final code commit is checked out, capture:
 
 The task manifest must already exist at design/tasks/42.json and include the project DESIGN.md and source hashes. The command writes design/evidence/42.json and its screenshots/reports under design/evidence/42/. Validate with:
 
+    python3 scripts/openass.py design task-digest --task design/tasks/42.json --issue 42
     python3 scripts/openass.py design validate-task --task design/tasks/42.json --issue 42 --require-approved
     python3 scripts/openass.py design validate-evidence --evidence design/evidence/42.json --require-review
 
