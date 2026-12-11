@@ -131,7 +131,8 @@
         "status",
         "approver",
         "reference",
-        "approved_at"
+        "approved_at",
+        "task_sha256"
       ],
       "properties": {
         "status": {
@@ -148,6 +149,9 @@
         },
         "approved_at": {
           "type": "string"
+        },
+        "task_sha256": {
+          "type": "string"
         }
       }
     },
@@ -158,5 +162,30 @@
       ],
       "pattern": "^[a-f0-9]{40}$"
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "approved"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "approval": {
+            "properties": {
+              "task_sha256": {
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }
