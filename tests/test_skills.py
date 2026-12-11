@@ -180,6 +180,63 @@ class SkillInstallerTests(unittest.TestCase):
         self.assertEqual(stamp["git_blobs"]["scripts/run.mjs"], skills.blob_sha(self.blobs["skills/sample-skill/scripts/run.mjs"]))
         self.assertEqual(stamp["source_modes"]["scripts/run.mjs"], "100755")
 
+    def test_bundle_audit_rejects_source_map_drift(self):
+        self.catalog["skills"][0]["bundle"] = {"sources": [
+            {"directory": "skills/sample-skill",
+             "include": ["SKILL.md", "LICENSE", "reference/**"], "destination": "."}
+        ]}
+        skills.install(self.catalog["skills"], self.root, self.fetch)
+        folder = self.root / ".agents/skills/sample-skill"
+        stamp_path = folder / ".open-ass-source.json"
+        stamp = json.loads(stamp_path.read_text())
+        stamp["source_files"]["SKILL.md"] = "skills/sample-skill/reference/guide.md"
+        stamp_path.write_text(json.dumps(stamp))
+        with self.assertRaisesRegex(skills.SkillError, "source map drift"):
+            skills.audit(self.root)
+
+    def test_bundle_rejects_file_count_over_limit(self):
+        record = copy.deepcopy(self.catalog["skills"][0])
+        record["bundle"] = {"sources": [{
+            "directory": "skills/sample-skill",
+            "include": ["**"],
+            "destination": ".",
+        }]}
+        entries = [{
+            "path": "skills/sample-skill/SKILL.md", "type": "blob", "mode": "100644",
+            "size": len(self.blobs["skills/sample-skill/SKILL.md"]),
+            "sha": skills.blob_sha(self.blobs["skills/sample-skill/SKILL.md"]),
+        }]
+        for index in range(skills.MAX_FILES):
+            entries.append({
+                "path": f"skills/sample-skill/file-{index}.md",
+                "type": "blob", "mode": "100644", "size": 1, "sha": "a" * 40,
+            })
+        fetch = lambda url, limit: json.dumps({"tree": entries, "truncated": False}).encode()
+        with self.assertRaisesRegex(skills.SkillError, "exceeds size limits"):
+            skills.remote_files(record, fetch, {})
+
+    def test_bundle_rejects_total_size_over_limit(self):
+        record = copy.deepcopy(self.catalog["skills"][0])
+        record["bundle"] = {"sources": [{
+            "directory": "skills/sample-skill",
+            "include": ["**"],
+            "destination": ".",
+        }]}
+        entries = [{
+            "path": "skills/sample-skill/SKILL.md", "type": "blob", "mode": "100644",
+            "size": len(self.blobs["skills/sample-skill/SKILL.md"]),
+            "sha": skills.blob_sha(self.blobs["skills/sample-skill/SKILL.md"]),
+        }]
+        for index in range(7):
+            entries.append({
+                "path": f"skills/sample-skill/large-{index}.md",
+                "type": "blob", "mode": "100644",
+                "size": skills.MAX_FILE, "sha": "a" * 40,
+            })
+        fetch = lambda url, limit: json.dumps({"tree": entries, "truncated": False}).encode()
+        with self.assertRaisesRegex(skills.SkillError, "exceeds size limits"):
+            skills.remote_files(record, fetch, {})
+
     def test_bundle_include_rejects_path_traversal(self):
         self.catalog["skills"][0]["bundle"] = {"sources": [
             {"directory": "skills/sample-skill", "include": ["SKILL.md", "../**"], "destination": "."}
