@@ -187,7 +187,7 @@ class VisualEvidenceGateTests(unittest.TestCase):
             "user": {"login": "independent-reviewer"},
             "state": "APPROVED",
             "commit_id": self.head_sha,
-            "submitted_at": "2026-12-11T11:00:00Z",
+            "submitted_at": "2026-12-11T13:00:00Z",
         }]
         self.root_patch = patch.object(gate, "ROOT", self.root)
         self.root_patch.start()
@@ -222,7 +222,7 @@ class VisualEvidenceGateTests(unittest.TestCase):
             "user": {"login": "independent-reviewer"},
             "state": "APPROVED",
             "commit_id": self.tested_sha,
-            "submitted_at": "2026-12-11T11:00:00Z",
+            "submitted_at": "2026-12-11T13:00:00Z",
         }]
         with patch.object(gate, "github_get_json", side_effect=self.api):
             with self.assertRaisesRegex(gate.GateError, "current PR head SHA"):
