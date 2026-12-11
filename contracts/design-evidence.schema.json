@@ -103,7 +103,8 @@
               "sha256",
               "viewport",
               "width",
-              "height"
+              "height",
+              "viewport_height"
             ],
             "properties": {
               "kind": {
@@ -133,6 +134,10 @@
               "height": {
                 "type": "integer",
                 "minimum": 200
+              },
+              "viewport_height": {
+                "type": "integer",
+                "minimum": 200
               }
             }
           }
@@ -155,10 +160,12 @@
           "type": "boolean"
         },
         "reviewer": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "reviewed_sha": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
         },
         "verdict": {
           "enum": [
@@ -175,7 +182,8 @@
           ]
         },
         "notes": {
-          "type": "string"
+          "type": "string",
+          "minLength": 20
         }
       }
     }
