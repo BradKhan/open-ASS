@@ -53,11 +53,33 @@ def _local_server(html):
     resolved = html.resolve()
     if not resolved.is_relative_to(ROOT.resolve()):
         raise BrowserError("local HTML source must be inside the repository")
-    class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    payload = resolved.read_bytes()
+    filename = resolved.name
+
+    class SingleFileHandler(http.server.BaseHTTPRequestHandler):
+        def _respond(self, include_body):
+            requested = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
+            if requested != "/" + filename:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            if include_body:
+                self.wfile.write(payload)
+
+        def do_GET(self):
+            self._respond(True)
+
+        def do_HEAD(self):
+            self._respond(False)
+
         def log_message(self, format_string, *args):
             return
-    handler = functools.partial(QuietHandler, directory=str(resolved.parent))
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), SingleFileHandler)
     server.daemon_threads = True
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -80,7 +102,16 @@ def probe(source, axe, out, head_sha, viewports=DEFAULT_VIEWPORTS, task_id="manu
         raise BrowserError("invalid task ID")
     raw_source = str(source)
     local_html = None
-    if raw_source.startswith(("https://", "http://")):
+    parsed_source = urllib.parse.urlsplit(raw_source)
+    if parsed_source.scheme:
+        if parsed_source.scheme not in ("http", "https") or not parsed_source.hostname:
+            raise BrowserError("preview URL must use HTTP or HTTPS and include a hostname")
+        if parsed_source.username or parsed_source.password:
+            raise BrowserError("preview URL must not embed credentials")
+        try:
+            parsed_source.port
+        except ValueError as exc:
+            raise BrowserError("preview URL has an invalid port") from exc
         target = raw_source
     else:
         local_html = Path(raw_source)
@@ -231,7 +262,7 @@ def probe(source, axe, out, head_sha, viewports=DEFAULT_VIEWPORTS, task_id="manu
     }
     browser_path, axe_path = out / "browser.json", out / "accessibility.json"
     browser_path.write_text(json.dumps(browser_report, indent=2) + "\n", encoding="utf-8")
-    axe_path.write_text(json.dumps(accessibility_report, indent=2) + "\\n", encoding="utf-8")
+    axe_path.write_text(json.dumps(accessibility_report, indent=2) + "\n", encoding="utf-8")
     artifacts = [
         {"kind": "browser", "path": browser_path.relative_to(ROOT).as_posix(),
          "sha256": hashlib.sha256(browser_path.read_bytes()).hexdigest()},
@@ -250,7 +281,7 @@ def probe(source, axe, out, head_sha, viewports=DEFAULT_VIEWPORTS, task_id="manu
         }
     }
     manifest_path = out / "manifest.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return {"browser": browser_report, "accessibility": accessibility_report,
             "manifest": manifest_path.relative_to(ROOT).as_posix()}
 
