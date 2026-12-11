@@ -66,6 +66,7 @@ class SkillCatalogTests(unittest.TestCase):
             "viewport-audit"
         } <= {x["id"] for x in catalog["skills"]})
         taste = next(x for x in catalog["skills"] if x["id"] == "design-taste-frontend")
+        self.assertIn("SKILL.md", taste["bundle"]["sources"][0]["include"])
         self.assertIn("scripts/*.mjs", taste["bundle"]["sources"][0]["include"])
         adapter = next(x for x in catalog["skills"] if x["id"] == "web-design-guidelines")
         self.assertEqual(adapter["source"], "BradKhan/open-ASS")

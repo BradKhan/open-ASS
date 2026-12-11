@@ -134,6 +134,7 @@
           {
             "directory": "skills/taste-skill",
             "include": [
+              "SKILL.md",
               "**"
             ],
             "destination": "."
