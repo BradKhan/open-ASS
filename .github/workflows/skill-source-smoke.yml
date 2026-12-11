@@ -13,7 +13,7 @@ jobs:
   pinned-upstream-install:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -22,7 +22,7 @@ jobs:
         run: python3 scripts/skills.py check
       - name: Fetch representative pinned upstream skills without executing them
         run: |
-          python3 scripts/skills.py install --profile core --profile web --profile security --profile writing --profile authoring
+          python3 scripts/skills.py install --profile core --profile web --profile security --profile writing --profile authoring --profile design-research --profile design-build --profile design-critique --profile design-domain-review --profile design-motion --profile design-qa
       - name: Verify installed snapshots
         run: python3 scripts/skills.py audit
       - name: Independently validate Agent Skills metadata
