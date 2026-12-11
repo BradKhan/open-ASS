@@ -18,9 +18,9 @@ def fixture():
         "skills/sample-skill/LICENSE": b"MIT License; keep the notice with the skill.",
         "skills/sample-skill/reference/guide.md": reference,
         "skills/sample-skill/scripts/run.sh": blocked,
-        "skills/sample-skill/scripts/run.mjs": b"throw new Error('installer must never execute this file');\\n",
+        "skills/sample-skill/scripts/run.mjs": b"throw new Error('installer must never execute this file');\n",
         "skills/sample-skill/scripts/data/huge-index.json": b"{}" * 500_000,
-        "skills/sample-skill/scripts/data/bad.json": b"\\xff\\xfe",
+        "skills/sample-skill/scripts/data/bad.json": b"\xff\xfe",
     }
     entries = [
         {"path": path, "type": "blob", "mode": "100644",
