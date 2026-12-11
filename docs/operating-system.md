@@ -8,7 +8,7 @@ Open ASS provides a model- and harness-neutral engineering control plane in a Gi
 | Design workflow | python3 scripts/openass.py design plan | Research-first workflow and responsibility-based skill routing |
 | Design runtime | python3 scripts/openass.py design doctor | Reports exact Node/npm, Playwright/Chromium, axe, Impeccable, UI/UX Pro Max and Taste availability |
 | Design capture | python3 scripts/openass.py design capture --url http://localhost:3000 --task-id 42 | Five viewport screenshots, browser diagnostics and axe WCAG 2.2 AA report |
-| Design evidence | python3 scripts/openass.py design validate-evidence design/evidence/42/manifest.json | Hashes, screenshot dimensions, viewport coverage, overflow, broken images, serious/critical axe findings and visual review record |
+| Design evidence | python3 scripts/openass.py design validate-evidence --evidence design/evidence/42.json --require-review | Hashes, screenshot dimensions, viewport coverage, overflow, broken images, serious/critical axe findings and visual review record |
 | Context | python3 scripts/openass.py context plan implement --working examples/task.json | Selected in-repository paths and exact SHA-256 hashes |
 | Specialist handoffs | python3 scripts/openass.py agents plan designer | Role, stage, capabilities, installed skills and scoped context |
 | Skills | python3 scripts/openass.py skills install --profile design-research | Pinned, explicit source bundles; no installation-time execution |
