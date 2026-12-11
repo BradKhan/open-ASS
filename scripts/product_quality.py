@@ -110,6 +110,19 @@ def _safe_design_path(path):
     return path
 
 
+def design_task_digest(document):
+    """Hash the immutable design intent, excluding approval metadata and tested SHA."""
+    fields = (
+        "version", "canonical_issue", "goal", "scope", "constraints",
+        "acceptance", "source_of_truth", "references",
+    )
+    payload = {key: document[key] for key in fields if key in document}
+    canonical = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
+
 def validate_design_task(document, expected_issue=None, require_approved=False, root=ROOT, source_reader=None):
     if not isinstance(document, dict) or document.get("version") != 1:
         raise QualityError("design task must use version 1")
@@ -182,6 +195,11 @@ def validate_design_task(document, expected_issue=None, require_approved=False, 
         for field in ("approver", "reference", "approved_at"):
             if not isinstance(approval.get(field), str) or not approval[field].strip():
                 raise QualityError("approved design task missing " + field)
+        task_sha = approval.get("task_sha256")
+        if not isinstance(task_sha, str) or not SHA64.fullmatch(task_sha):
+            raise QualityError("approved design task missing task_sha256")
+        if task_sha != design_task_digest(document):
+            raise QualityError("approved design task digest does not match its immutable scope")
         if not re.fullmatch(r"https://github\.com/[^/]+/[^/]+/issues/[1-9][0-9]*#issuecomment-[0-9]+", approval["reference"]):
             raise QualityError("owner approval must reference a GitHub issue comment")
         try:
