@@ -1,6 +1,6 @@
 # Skills and design toolchains
 
-Open ASS installs third-party Agent Skills as pinned source bundles. A bundle may contain instructions, references, structured data, and reviewed runtime source files. Installation verifies upstream Git blob hashes and records local SHA-256 hashes, source paths, the pinned commit, and the bundle scope.
+Open ASS installs third-party Agent Skills as pinned source bundles. A bundle may contain instructions, references, structured data, reviewed runtime source, and explicitly selected image assets. Every file is Git-blob and SHA-256 verified, installed as non-executable data, and recorded with its source path, pinned commit, mode, and bundle scope. The Taste bundle includes its full pinned skill tree, including its reference library, checkers, generators, templates, component data, SVG icons, and approved local image assets.
 
 ## Design profiles
 
@@ -51,7 +51,8 @@ Taste's finish gate is invoked manually. Open ASS does not install Claude, Codex
 - Every selected file is checked against its upstream Git blob SHA before installation.
 - Local manifests record SHA-256, source path, Git blob SHA, source mode, and the exact include scope.
 - Symlinks, unsafe paths, unsupported files, and oversized bundles are rejected.
-- Runtime source is installed with ordinary non-executable permissions, even when its upstream Git mode is executable.
+- Runtime source and media assets are installed with ordinary non-executable permissions, even when their upstream Git mode is executable. PNG, JPEG, and WebP are the only opaque binary asset types; all other selected files must be UTF-8 text.
+- Each skill is bounded to 2,200 files, 8 MB per file, and 48 MB total. Downloads are bounded to four concurrent workers; installation never executes downloaded content.
 - Scripts are installed as data. They are only executed later through an explicit tool command, after source review and runtime installation.
 - Runtime package installation disables npm lifecycle scripts. Node/npm are not installed automatically.
 - Vercel Web Design Guidelines are represented by a project-authored adapter because the pinned upstream repository revision did not expose an explicit license file. The adapter directs the agent to the pinned source as reference-only and does not redistribute its text.
