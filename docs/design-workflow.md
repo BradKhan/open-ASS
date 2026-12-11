@@ -75,15 +75,17 @@ A missing tool or skill is recorded as **Not installed** or **Not run**. It is n
 
 Visual PRs must include:
 
-- An approved task manifest.
-- A `tested_sha` naming the exact commit that was rendered.
+- An owner-approved task manifest at design/tasks/<issue>.json, committed before implementation. Its source-of-truth paths and SHA-256 hashes are verified at the tested code commit.
+- An evidence manifest at design/evidence/<issue>.json. Its head_sha names the exact code commit that was rendered. Do not try to put a commit's own SHA inside the same commit.
 - Screenshots at 320, 390, 768, 1024, and 1440 CSS pixels.
 - Browser diagnostics and axe results.
-- SHA-256 hashes and dimensions for each screenshot.
-- A reference-alignment review at the same tested SHA.
-- A diff proof that only evidence/manifest files changed after the tested SHA.
+- SHA-256 hashes and dimensions for each screenshot and report.
+- A reference-alignment review bound to the same tested SHA.
+- A diff proof that only design/evidence/<issue>.json and files under design/evidence/<issue>/ changed after head_sha. The approved task manifest must already exist at head_sha and remain unchanged.
 
-The PR gate reads evidence as data and does not execute PR code. It rejects stale screenshots, missing hashes, wrong viewport coverage, horizontal overflow, broken images, serious/critical accessibility violations, missing review, and any UI change after the tested SHA.
+The capture command writes the evidence manifest and artifacts into those canonical paths. The agent inspects every screenshot and report, then records the independent review. Capture alone is not approval.
+
+The PR gate reads evidence as data and does not execute PR code. It verifies the owner approval comment, source hashes at the tested commit, screenshot/report hashes and dimensions, required viewport coverage, horizontal overflow, broken images, font failures, serious/critical accessibility violations, review metadata, no source changes after capture, and an approving current-head GitHub review.
 
 GitHub rulesets must independently require the relevant CI checks and an approving human reviewer other than the PR author. Evidence supplied by an agent is not itself independent attestation.
 
@@ -93,8 +95,30 @@ Preview deployment and production deployment are separate. No preview Worker, pr
 
 ## Runtime execution
 
-Run python3 scripts/openass.py design doctor to see missing dependencies. design install-runtime installs the exact optional runtime from integrations/design-runtime.lock.json, using a local Python environment and npm with lifecycle scripts disabled. It does not install Node globally or enable agent hooks.
+Install the needed pinned skill bundles as inert data, then inspect the available runtime:
 
-Use design taste --target http://localhost:3000 for the Taste finish gate, design capture --url http://localhost:3000 --task-id 42 for Playwright/axe evidence, and the task/evidence validators before opening a visual PR. The PR gate independently verifies the owner approval comment, source hashes at the tested commit, no UI changes after capture, and an approving current-head GitHub review.
+    python3 scripts/openass.py skills install --profile design-research --profile design-build --profile design-critique --profile design-domain-review --profile design-motion --profile design-qa
+    python3 scripts/openass.py design doctor
+    python3 scripts/openass.py design install-runtime
+    python3 scripts/openass.py design doctor
 
-Taste's gate, consistency checker and layout checker are installed as pinned source files. The gate is invoked manually; Open ASS never auto-installs shell hooks or executes upstream source during skill installation.
+The runtime is pinned in integrations/design-runtime.lock.json. npm lifecycle scripts are disabled, the Python environment is local to the repository, and Chromium is downloaded only by the explicit install-runtime command. Node is never installed globally by Open ASS.
+
+For a first Taste gate setup, use:
+
+    python3 scripts/openass.py design taste --target http://localhost:3000 --arm --kind software --category "your product" --primary "Talk to us"
+
+For a later finish-gate run, use:
+
+    python3 scripts/openass.py design taste --target http://localhost:3000
+
+After the task is approved and the final code commit is checked out, capture:
+
+    python3 scripts/openass.py design capture --url https://your-preview.example --task-id 42
+
+The task manifest must already exist at design/tasks/42.json and include the project DESIGN.md and source hashes. The command writes design/evidence/42.json and its screenshots/reports under design/evidence/42/. Validate with:
+
+    python3 scripts/openass.py design validate-task --task design/tasks/42.json --issue 42 --require-approved
+    python3 scripts/openass.py design validate-evidence --evidence design/evidence/42.json --require-review
+
+Taste's gate, consistency checker, copy linter and layout checker are installed from pinned source as non-executable files. The gate is invoked manually; Open ASS never auto-installs shell hooks or executes upstream source during skill installation. Refero's live MCP connection is separate and must be verified by the harness. Vercel's unlicensed source text remains reference-only and is retrieved into an ignored local cache with exact Git blob verification.
