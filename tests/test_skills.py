@@ -66,8 +66,11 @@ class SkillCatalogTests(unittest.TestCase):
             "viewport-audit"
         } <= {x["id"] for x in catalog["skills"]})
         taste = next(x for x in catalog["skills"] if x["id"] == "design-taste-frontend")
-        self.assertIn("SKILL.md", taste["bundle"]["sources"][0]["include"])
-        self.assertIn("scripts/*.mjs", taste["bundle"]["sources"][0]["include"])
+        self.assertEqual(taste["bundle"]["sources"][0]["directory"], "skills/taste-skill")
+        self.assertEqual(taste["bundle"]["sources"][0]["include"], ["**"])
+        self.assertEqual(taste["bundle"]["sources"][1]["include"], ["LICENSE"])
+        self.assertEqual(skills.MAX_FILES, 2200)
+        self.assertIn(".webp", skills.ALLOWED_EXT)
         adapter = next(x for x in catalog["skills"] if x["id"] == "web-design-guidelines")
         self.assertEqual(adapter["source"], "BradKhan/open-ASS")
         self.assertNotEqual(adapter["source"], "vercel-labs/agent-skills")
