@@ -23,6 +23,10 @@ jobs:
           python3 scripts/openass.py design check
           python3 scripts/openass.py design plan
           python3 scripts/openass.py design doctor || test "$?" -eq 1
+          python3 scripts/openass.py skills plan --profile efficiency
+          python3 scripts/openass.py skills install --profile efficiency
+          python3 scripts/openass.py skills audit
+          python3 scripts/openass.py activate --description "Implement a scoped backend fix"
       - name: Exercise actual MCP stdio server
         run: |
           python3 - <<'PY'
