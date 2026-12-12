@@ -152,6 +152,15 @@
         },
         "task_sha256": {
           "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "owner_comment",
+            "delegated_agent"
+          ]
+        },
+        "delegated_by": {
+          "type": "string"
         }
       }
     },
