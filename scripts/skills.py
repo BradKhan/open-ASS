@@ -193,7 +193,7 @@ def fetch_pinned_blob(record, path, expected, limit, fetch):
             envelope = json.loads(response)
             if envelope.get("sha") != expected or envelope.get("encoding") != "base64":
                 raise SkillError("Git blob API returned unexpected provenance: " + path)
-            payload = base64.b64decode(envelope["content"], validate=True)
+            payload = base64.b64decode("".join(envelope["content"].split()), validate=True)
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as decode_error:
             raise SkillError("Git blob API returned invalid base64 content: " + path) from decode_error
     if len(payload) > limit:
