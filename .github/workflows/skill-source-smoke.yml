@@ -41,9 +41,9 @@ jobs:
 
           def portable_projection(source, destination):
               raw = source.read_text(encoding="utf-8")
-              if not raw.startswith("---\\n"):
+              if not raw.startswith("---\n"):
                   return None, ["missing YAML frontmatter"]
-              closing = raw.find("\\n---\\n", 4)
+              closing = raw.find("\n---\n", 4)
               if closing < 0:
                   return None, ["unclosed YAML frontmatter"]
               header = raw[4:closing].splitlines()
@@ -52,20 +52,20 @@ jobs:
               skipping = False
               found = set()
               for line in header:
-                  top_level = line and not line.startswith((" ", "\\t"))
+                  top_level = line and not line.startswith((" ", "\t"))
                   if top_level and ":" in line:
                       key = line.split(":", 1)[0].strip()
                       skipping = key in extensions
                       if skipping:
                           found.add(key)
                           continue
-                  if skipping and (not line.strip() or line.startswith((" ", "\\t"))):
+                  if skipping and (not line.strip() or line.startswith((" ", "\t"))):
                       continue
                   skipping = False
                   kept.append(line)
               destination.mkdir(parents=True, exist_ok=True)
               (destination / "SKILL.md").write_text(
-                  "---\\n" + "\\n".join(kept) + "\\n---\\n" + body,
+                  "---\n" + "\n".join(kept) + "\n---\n" + body,
                   encoding="utf-8",
               )
               return found, []
