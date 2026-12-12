@@ -161,6 +161,45 @@ class EfficiencyTests(unittest.TestCase):
             self.assertEqual(result["runs_per_accepted_task"],2)
             self.assertEqual(result["rework_attempts_on_accepted_tasks"],1)
 
+    def test_supervisor_attempts_inherit_final_task_acceptance(self):
+        import time
+        from scripts import lifecycle, supervisor
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            db_path=root/".openass"/"tasks.sqlite3"
+            db=lifecycle.connect(db_path)
+            lifecycle.create(db,"task-one",42,"Verify the accepted behavior",budget=1000)
+            lifecycle.transition(db,"task-one","ready","owner",0)
+            lifecycle.transition(db,"task-one","start","agent",1)
+            lifecycle.transition(db,"task-one","verify","agent",2)
+            lifecycle.transition(db,"task-one","review","agent",3,head_sha="a"*40)
+            lifecycle.transition(db,"task-one","accept","reviewer",4,verified=True)
+            supervisor.init(db)
+            for revision,status,input_tokens,output_tokens in (
+                (2,"failed",100,10),(3,"verifying",200,20)
+            ):
+                result={
+                    "provider":"openai","model":"gpt-test",
+                    "tokens":{"input":input_tokens,"output":output_tokens,
+                              "cache_read":0,"cache_write":0,"reasoning":0},
+                    "api_calls":2,"tool_calls":1,"duration_ms":100,
+                    "usage_source":"codex-turn-completed","usage_coverage":"codex-cli-reported"
+                }
+                db.execute(
+                    "INSERT INTO attempts(task,revision,harness,actor,worker_pid,heartbeat,status,result_json) "
+                    "VALUES(?,?,?,?,?,?,?,?)",
+                    ("task-one",revision,"codex","agent",1234,time.time(),status,json.dumps(result))
+                )
+            db.close()
+            records=efficiency._attempt_records(Path(".openass/tasks.sqlite3"),root)
+            self.assertEqual(len(records),2)
+            self.assertTrue(all(record["run"]["accepted"] is True for record in records))
+            overall=efficiency._stats(records)
+            self.assertEqual(overall["accepted_tasks"],1)
+            self.assertEqual(overall["tokens_per_accepted_task"],330)
+            self.assertEqual(overall["rework_attempts_on_accepted_tasks"],1)
+            self.assertEqual(overall["api_calls"],4)
+
     def test_schema_accepts_normalized_record(self):
         import jsonschema
         schema = json.loads((efficiency.ROOT / "contracts/usage.schema.json").read_text())
