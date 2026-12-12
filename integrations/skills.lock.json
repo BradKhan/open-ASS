@@ -8,7 +8,8 @@
       "using-git-worktrees",
       "verification-before-completion",
       "find-bugs",
-      "iterate-pr"
+      "iterate-pr",
+      "efficient-context"
     ],
     "web": [
       "design-taste-frontend",
@@ -71,6 +72,9 @@
       "better-ui",
       "better-writing",
       "viewport-audit"
+    ],
+    "efficiency": [
+      "efficient-context"
     ]
   },
   "skills": [
@@ -810,6 +814,14 @@
           }
         ]
       }
+    },
+    {
+      "id": "efficient-context",
+      "source": "BradKhan/open-ASS",
+      "revision": "e71771e210870c12e67477c1b4a15bc8d593ea30",
+      "directory": ".agents/skills/efficient-context",
+      "license": "MIT",
+      "description": "Task-scoped context assembly, tool and skill selection, stable prompt prefixes, and measured efficiency."
     }
   ]
 }
