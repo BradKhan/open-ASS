@@ -93,7 +93,7 @@ class DispatchTests(unittest.TestCase):
         dispatch.dispatch(self.db,self.task,"codex","worker",reserve_cents=20,
                           execute=True,ack_unmetered=True,execute_agent=execute,
                           context_budget_tokens=12000,context_reserve_tokens=2000,
-                          tokenizer="heuristic")
+                          tokenizer="heuristic",verifier=self.verify)
         self.assertEqual(captured["context_budget_tokens"],12000)
         self.assertEqual(captured["context_reserve_tokens"],2000)
 
