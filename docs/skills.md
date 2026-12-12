@@ -45,6 +45,10 @@ The runtime installer requires the exact Node/npm versions in integrations/desig
 
 Taste's finish gate is invoked manually. Open ASS does not install Claude, Codex, Hermes, shell, or Git hooks on the user's behalf. Its local state remains in ignored .taste-skill/ directories. Create and approve the task manifest before implementation or capture. The capture command requires that approved task and writes an evidence manifest at design/evidence/<issue>.json plus artifacts under design/evidence/<issue>/. Refero's live MCP is a separate connection. Vercel's guideline text remains reference-only and is fetched at its pinned Git revision into an ignored local cache.
 
+## GitHub API access
+
+The installer uses the Git Trees API to resolve pinned bundle globs, then downloads each selected file from a raw Git host and verifies its Git blob SHA. Set `GITHUB_TOKEN` (read-only repository contents scope) or `GH_TOKEN` when running against many upstream repositories to avoid unauthenticated GitHub API rate limits. The token is sent only to `api.github.com`, never to raw content hosts. GitHub Actions passes its read-only job token to the pinned-source smoke test. A token is optional for local use while the public API rate limit is available.
+
 ## Cross-harness metadata
 
 Upstream skills are preserved byte-for-byte with their original commit, Git blob, and local SHA-256 receipts. Some upstream projects include harness-specific frontmatter extensions such as Claude Code `hooks` or `disable-model-invocation`. These fields are retained in the source snapshot and are not treated as portable Agent Skills metadata.
