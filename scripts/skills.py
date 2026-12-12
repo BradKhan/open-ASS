@@ -142,13 +142,13 @@ def selected(catalog, profiles=(), skills=()):
 
 def fetch_bytes(url, limit):
     parsed = urllib.parse.urlparse(url)
-    if parsed.scheme != "https" or parsed.hostname not in ("api.github.com", "raw.githubusercontent.com"):
+    if parsed.scheme != "https" or parsed.hostname not in ("api.github.com", "raw.githubusercontent.com", "github.com"):
         raise SkillError("unapproved download host")
     req = urllib.request.Request(url, headers={"User-Agent": "open-ass-pinned-skills/1", "Accept": "application/vnd.github+json"})
     class StrictRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, request, fp, code, msg, headers, newurl):
             destination = urllib.parse.urlparse(newurl)
-            if destination.scheme != "https" or destination.hostname not in ("api.github.com", "raw.githubusercontent.com"):
+            if destination.scheme != "https" or destination.hostname not in ("api.github.com", "raw.githubusercontent.com", "github.com"):
                 raise SkillError("unsafe download redirect")
             return super().redirect_request(request, fp, code, msg, headers, newurl)
     opener = urllib.request.build_opener(StrictRedirect)
@@ -177,25 +177,40 @@ def raw_url(record, path):
     return "https://raw.githubusercontent.com/" + record["source"] + "/" + record["revision"] + "/" + "/".join(pieces)
 
 
+def github_raw_url(record, path):
+    pieces = [urllib.parse.quote(x, safe="") for x in path.split("/")]
+    return "https://github.com/" + record["source"] + "/raw/" + record["revision"] + "/" + "/".join(pieces)
+
+
 def blob_url(record, expected):
     return "https://api.github.com/repos/" + record["source"] + "/git/blobs/" + expected
 
 
 def fetch_pinned_blob(record, path, expected, limit, fetch):
-    """Fetch a pinned blob, falling back to the Git object API if raw hosting misses it."""
+    """Fetch a pinned blob with two raw hosts before the rate-limited Git object API."""
     try:
         payload = fetch(raw_url(record, path), limit)
-    except SkillError as exc:
-        if "HTTP 404" not in str(exc):
+    except SkillError as raw_error:
+        if "HTTP 404" not in str(raw_error):
             raise
-        response = fetch(blob_url(record, expected), (limit * 2) + 4096)
         try:
-            envelope = json.loads(response)
-            if envelope.get("sha") != expected or envelope.get("encoding") != "base64":
+            payload = fetch(github_raw_url(record, path), limit)
+        except SkillError as mirror_error:
+            if "HTTP 404" not in str(mirror_error):
+                raise
+            response = fetch(blob_url(record, expected), (limit * 2) + 4096)
+            try:
+                envelope = json.loads(response)
+            except (ValueError, TypeError) as decode_error:
+                raise SkillError("Git blob API returned invalid JSON: " + path) from decode_error
+            if (not isinstance(envelope, dict) or envelope.get("sha") != expected
+                    or envelope.get("encoding") != "base64"
+                    or not isinstance(envelope.get("content"), str)):
                 raise SkillError("Git blob API returned unexpected provenance: " + path)
-            payload = base64.b64decode("".join(envelope["content"].split()), validate=True)
-        except (ValueError, KeyError, TypeError, json.JSONDecodeError) as decode_error:
-            raise SkillError("Git blob API returned invalid base64 content: " + path) from decode_error
+            try:
+                payload = base64.b64decode("".join(envelope["content"].split()), validate=True)
+            except (ValueError, TypeError) as decode_error:
+                raise SkillError("Git blob API returned invalid base64 content: " + path) from decode_error
     if len(payload) > limit:
         raise SkillError("download exceeds size limit: " + path)
     if blob_sha(payload) != expected:

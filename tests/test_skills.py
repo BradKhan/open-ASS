@@ -326,7 +326,7 @@ class SkillInstallerTests(unittest.TestCase):
         with self.assertRaisesRegex(skills.SkillError, "pinned catalog"):
             skills.audit(self.root)
 
-    def test_pinned_blob_falls_back_to_github_git_blob_api_on_raw_404(self):
+    def test_raw_404_uses_github_raw_mirror(self):
         payload = b"MIT License\n"
         expected = skills.blob_sha(payload)
         record = {"source": "example/skills", "revision": "a" * 40}
@@ -335,6 +335,23 @@ class SkillInstallerTests(unittest.TestCase):
             seen.append(url)
             if "raw.githubusercontent.com" in url:
                 raise skills.SkillError("HTTP 404 fetching pinned source: " + url)
+            if "github.com/example/skills/raw/" in url:
+                return payload
+            raise AssertionError("Unexpected fetch: " + url)
+        result = skills.fetch_pinned_blob(record, "LICENSE", expected, 1024, mocked)
+        self.assertEqual(result, payload)
+        self.assertEqual(len(seen), 2)
+        self.assertIn("/raw/" + record["revision"] + "/LICENSE", seen[1])
+
+    def test_pinned_blob_falls_back_to_github_git_blob_api_after_both_raw_hosts_miss(self):
+        payload = b"MIT License\n"
+        expected = skills.blob_sha(payload)
+        record = {"source": "example/skills", "revision": "a" * 40}
+        seen = []
+        def mocked(url, limit):
+            seen.append(url)
+            if "raw.githubusercontent.com" in url or "github.com/example/skills/raw/" in url:
+                raise skills.SkillError("HTTP 404 fetching pinned source: " + url)
             return json.dumps({
                 "sha": expected,
                 "encoding": "base64",
@@ -342,15 +359,15 @@ class SkillInstallerTests(unittest.TestCase):
             }).encode()
         result = skills.fetch_pinned_blob(record, "LICENSE", expected, 1024, mocked)
         self.assertEqual(result, payload)
-        self.assertEqual(len(seen), 2)
-        self.assertIn("/git/blobs/" + expected, seen[1])
+        self.assertEqual(len(seen), 3)
+        self.assertIn("/git/blobs/" + expected, seen[2])
 
     def test_pinned_blob_fallback_rejects_mismatched_git_object(self):
         payload = b"MIT License\n"
         expected = skills.blob_sha(payload)
         record = {"source": "example/skills", "revision": "a" * 40}
         def mocked(url, limit):
-            if "raw.githubusercontent.com" in url:
+            if "raw.githubusercontent.com" in url or "github.com/example/skills/raw/" in url:
                 raise skills.SkillError("HTTP 404 fetching pinned source: " + url)
             return json.dumps({
                 "sha": "b" * 40,
