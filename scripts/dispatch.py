@@ -86,9 +86,13 @@ def matching_pr(repo,number,head,fetch=attest.api_get):
 def dispatch(db,task_id,runtime,actor,repo=None,pr=None,reserve_cents=0,timeout=900,
              execute=False,ack_unmetered=False,max_attempts=1,root=ROOT,
              execute_agent=supervisor.run,verifier=verify_project,fetch_pr=matching_pr,
-             commit_verifier=verify_revision,working=(),strict_skills=False):
+             commit_verifier=verify_revision,working=(),strict_skills=False,
+             context_budget_tokens=None,context_reserve_tokens=0,
+             tokenizer="heuristic",model=None):
     if type(max_attempts)!=int or not 1<=max_attempts<=3:
         raise DispatchError("max_attempts must be 1..3")
+    supervisor.efficiency.measure_prompt_budget(
+        "",context_budget_tokens,context_reserve_tokens,tokenizer,model)
     record=lifecycle.show(db,task_id)
     if record["state"] not in ("ready","failed","verifying"):
         raise DispatchError("task is not ready, failed, or verifying")
@@ -98,6 +102,12 @@ def dispatch(db,task_id,runtime,actor,repo=None,pr=None,reserve_cents=0,timeout=
     if not execute:
         return {"task":task_id,"activation":plan,"status":"dry-run","state":record["state"],
                 "harness":runtime,"max_attempts":max_attempts,
+                "context_budget_request":{
+                    "requested_tokens":context_budget_tokens,
+                    "reserved_tokens":context_reserve_tokens,
+                    "enforced_by_supervisor":context_budget_tokens is not None,
+                    "scope":"Actual final prompt is measured by the supervisor before inference."
+                },
                 "note":"No inference. Use --execute --ack-unmetered to run."}
     if not ack_unmetered:
         raise DispatchError("explicit --ack-unmetered required")
@@ -108,7 +118,10 @@ def dispatch(db,task_id,runtime,actor,repo=None,pr=None,reserve_cents=0,timeout=
         if record["state"]=="ready":
             run=execute_agent(db,task_id,runtime,plan["primary_role"],actor,root=root,timeout=timeout,
                               reserve_cents=reserve_cents,execute=True,ack_unmetered=True,
-                              include_skills=plan["skill_ids"])
+                              include_skills=plan["skill_ids"],
+                              context_budget_tokens=context_budget_tokens,
+                              context_reserve_tokens=context_reserve_tokens,
+                              tokenizer=tokenizer,model=model)
             result["attempts"].append({"status":run["status"],
                                        "exit_code":run.get("exit_code"),
                                        "provider_reported_cost_cents":run.get("provider_reported_cost_cents")})
@@ -155,12 +168,19 @@ def main():
     p.add_argument("--ack-unmetered",action="store_true")
     p.add_argument("--working",action="append",default=[])
     p.add_argument("--strict-skills",action="store_true")
+    p.add_argument("--context-budget-tokens",type=int)
+    p.add_argument("--context-reserve-tokens",type=int,default=0)
+    p.add_argument("--tokenizer",choices=("heuristic","tiktoken"),default="heuristic")
+    p.add_argument("--model")
     a=p.parse_args()
     try:
         with lifecycle.connect(a.db) as db:
             report=dispatch(db,a.task,a.harness,a.actor,a.repo,a.pr,a.reserve_cents,
                             a.timeout,a.execute,a.ack_unmetered,a.max_attempts,
-                            working=a.working,strict_skills=a.strict_skills)
+                            working=a.working,strict_skills=a.strict_skills,
+                            context_budget_tokens=a.context_budget_tokens,
+                            context_reserve_tokens=a.context_reserve_tokens,
+                            tokenizer=a.tokenizer,model=a.model)
         print(json.dumps(report,indent=2))
         if report["status"] in ("failed","cancelled"):
             raise SystemExit(1)
