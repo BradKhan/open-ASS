@@ -11,6 +11,7 @@ import json
 import math
 import os
 import sqlite3
+import stat
 import sys
 import uuid
 from pathlib import Path
@@ -266,8 +267,14 @@ def _safe_local_path(path, root=ROOT, create_parent=False):
         cursor = cursor / part
         if cursor.is_symlink():
             raise EfficiencyError("ledger path may not traverse symlinks")
-    if create_parent:
-        cursor.mkdir(parents=True, exist_ok=True)
+        if create_parent:
+            try:
+                cursor.mkdir(mode=0o700)
+            except FileExistsError:
+                pass
+            if not cursor.is_dir() or cursor.is_symlink():
+                raise EfficiencyError("ledger parent must be a real directory")
+            cursor.chmod(0o700)
     parent = cursor.resolve()
     if not parent.is_relative_to(base):
         raise EfficiencyError("ledger path escapes repository")
@@ -280,13 +287,24 @@ def _safe_local_path(path, root=ROOT, create_parent=False):
 def append_record(record, ledger=DEFAULT_LEDGER, root=ROOT):
     validate_record(record)
     target = _safe_local_path(ledger, root, create_parent=True)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+    line = (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+    if len(line) > 16_384:
+        raise EfficiencyError("usage record exceeds 16 KiB")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
     fd = os.open(target, flags, 0o600)
     try:
-        line = (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
-        if len(line) > 16_384:
-            raise EfficiencyError("usage record exceeds 16 KiB")
-        os.write(fd, line)
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise EfficiencyError("usage ledger must be a regular file")
+        os.fchmod(fd, 0o600)
+        if info.st_size + len(line) > MAX_LEDGER_BYTES:
+            raise EfficiencyError("usage ledger exceeds 50 MB; archive it before appending")
+        view = memoryview(line)
+        while view:
+            written = os.write(fd, view)
+            if written <= 0:
+                raise EfficiencyError("short write while appending usage ledger")
+            view = view[written:]
     finally:
         os.close(fd)
     return target
@@ -294,19 +312,38 @@ def append_record(record, ledger=DEFAULT_LEDGER, root=ROOT):
 
 def read_ledger(ledger=DEFAULT_LEDGER, root=ROOT):
     target = _safe_local_path(ledger, root)
-    if not target.exists():
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(target, flags)
+    except FileNotFoundError:
         return []
-    if target.stat().st_size > MAX_LEDGER_BYTES:
-        raise EfficiencyError("usage ledger exceeds 50 MB; archive it before reporting")
+    except OSError as exc:
+        raise EfficiencyError("cannot open usage ledger safely: " + str(exc)) from exc
     records = []
-    with target.open("r", encoding="utf-8") as stream:
-        for number, line in enumerate(stream, 1):
-            if not line.strip():
-                continue
-            try:
-                records.append(validate_record(json.loads(line)))
-            except (json.JSONDecodeError, EfficiencyError) as exc:
-                raise EfficiencyError("invalid usage ledger line " + str(number) + ": " + str(exc)) from exc
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise EfficiencyError("usage ledger must be a regular file")
+        if info.st_size > MAX_LEDGER_BYTES:
+            raise EfficiencyError("usage ledger exceeds 50 MB; archive it before reporting")
+        if stat.S_IMODE(info.st_mode) & 0o077:
+            raise EfficiencyError("usage ledger permissions must be private (0600)")
+        with os.fdopen(fd, "r", encoding="utf-8") as stream:
+            fd = None
+            for number, line in enumerate(stream, 1):
+                if len(line.encode("utf-8")) > 16_384:
+                    raise EfficiencyError("usage ledger line exceeds 16 KiB at line " + str(number))
+                if not line.strip():
+                    continue
+                try:
+                    records.append(validate_record(json.loads(line)))
+                except (json.JSONDecodeError, EfficiencyError) as exc:
+                    raise EfficiencyError("invalid usage ledger line " + str(number) + ": " + str(exc)) from exc
+    except UnicodeError as exc:
+        raise EfficiencyError("usage ledger must be valid UTF-8") from exc
+    finally:
+        if fd is not None:
+            os.close(fd)
     return records
 
 
