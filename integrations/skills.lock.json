@@ -75,6 +75,10 @@
     ],
     "efficiency": [
       "efficient-context"
+    ],
+    "context-architecture": [
+      "icm-architect",
+      "efficient-context"
     ]
   },
   "skills": [
@@ -822,6 +826,31 @@
       "directory": ".agents/skills/efficient-context",
       "license": "MIT",
       "description": "Task-scoped context assembly, tool and skill selection, stable prompt prefixes, and measured efficiency."
+    },
+    {
+      "id": "icm-architect",
+      "source": "RinDig/icm-architect",
+      "revision": "8bc2f5610d3843b3ffa31a142effe6b6337fef3c",
+      "directory": ".",
+      "license": "MIT",
+      "description": "Design or restructure agent-native ICM workspaces with scoped contracts, links, templates, checks and cold-start walk tests.",
+      "bundle": {
+        "sources": [
+          {
+            "directory": ".",
+            "include": [
+              "SKILL.md",
+              "README.md",
+              "LICENSE",
+              "references/*.md",
+              "assets/templates/*.md",
+              "assets/templates/*.txt",
+              "scripts/*.py"
+            ],
+            "destination": "."
+          }
+        ]
+      }
     }
   ]
 }

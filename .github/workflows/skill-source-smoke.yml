@@ -34,7 +34,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          python3 scripts/skills.py install --profile core --profile web --profile security --profile writing --profile authoring --profile design-research --profile design-build --profile design-critique --profile design-domain-review --profile design-motion --profile design-qa
+          python3 scripts/skills.py install --profile core --profile web --profile security --profile writing --profile authoring --profile design-research --profile design-build --profile design-critique --profile design-domain-review --profile design-motion --profile design-qa --profile context-architecture
       - name: Verify installed snapshots
         run: python3 scripts/skills.py audit
       - name: Independently validate portable Agent Skills metadata

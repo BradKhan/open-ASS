@@ -77,3 +77,7 @@ The universal workflow does not depend on those hooks. Open ASS provides its own
 - A listed, installed, or planned skill is not proof it was used. Runtime doctor output and actual command results are the evidence.
 
 The catalog and source revisions are in integrations/skills.lock.json. Runtime versions are in integrations/design-runtime.lock.json.
+
+## Context architecture profile
+
+Install `python3 scripts/skills.py install --profile context-architecture`. This pins RinDig/icm-architect at 8bc2f5610d3843b3ffa31a142effe6b6337fef3c, including its MIT license, entrypoint, reference library, templates and optional Python helpers. The existing installer verifies each blob and keeps the files inert. The architect role requests the skill when installed; routine engineering roles do not preload it. Run upstream helpers only after review and in a scoped execution environment. See [portable execution](portable-execution.md) for shell-less access and execution routing.

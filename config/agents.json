@@ -15,7 +15,8 @@
       "stage": "specify",
       "mode": "read",
       "skills": [
-        "efficient-context"
+        "efficient-context",
+        "icm-architect"
       ],
       "purpose": "Translate accepted intent into scoped architecture and acceptance criteria.",
       "handoff": "Reviewable specification and implementation plan; no silent approval."

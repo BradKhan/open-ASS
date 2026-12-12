@@ -49,3 +49,9 @@ Adapted from **Interpretable Context Methodology: Folder Structure as Agent Arch
 - Research: https://arxiv.org/abs/2603.16021
 
 This repository implements compatible **principles**, not a copy of their complete workspace layouts or scripts.
+
+## Workspace architecture and cold-start handoff
+
+The pinned `icm-architect` skill extends the existing route system to project-specific workspace design. Select it for new processes, repository restructuring, or context mapping, not for routine implementation. Use the smallest useful combination of ordered stages, collections of same-shaped records, and short routing catalogs. Keep stable instructions separate from run artifacts, and give every stage an inspectable output and acceptance check. Existing GitHub issue authority and risk gates take precedence over any generated workspace.
+
+Before migrating a working repository, inventory dependencies and propose a source-to-destination map. Obtain approval, preserve canonical paths or update references, and test the result from a fresh agent session without prior chat context. Record its actual route, selected inputs, produced output and check result. A static route validation is not a cold-start walk test. See [portable execution](portable-execution.md).
