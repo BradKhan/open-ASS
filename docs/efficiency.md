@@ -13,7 +13,7 @@ Open ASS treats efficiency as an engineering property, not a prompt-writing tric
 | Provider-neutral usage contract | contracts/usage.schema.json | OpenTelemetry GenAI attribute names |
 | Usage ledger | openass efficiency record | Stores metrics and hashes, never prompts or source contents |
 | Run reporting | openass efficiency report | Reads the ledger and supervisor attempt records; unknown cost stays unknown |
-| Native CLI usage parsing | Supervisor adapters for Codex, Claude Code and Hermes | Only provider-reported fields actually present in captured output are counted |
+| Native CLI usage parsing | Codex turn events, Claude Code JSON/session usage, Hermes --usage-file | Hermes includes auxiliary LLM calls; provider and coverage provenance are retained |
 
 ## Commands
 
@@ -24,7 +24,7 @@ Open ASS treats efficiency as an engineering property, not a prompt-writing tric
     python3 scripts/openass.py efficiency record --provider anthropic --model claude-sonnet-4-6 --harness claude --input-tokens 18000 --cache-read-input-tokens 12000 --cache-write-input-tokens 2000 --output-tokens 900 --cost-usd 0.042 --cost-source provider --duration-ms 42000
     python3 scripts/openass.py efficiency report
 
-The input token field is the total input count, including cache-read and cache-write tokens. Cached counts are subsets, not additional tokens. This follows the OpenTelemetry GenAI convention. Anthropic raw input_tokens excludes cache read and cache creation tokens, so adapters must add those values when normalizing. Codex turn.completed input count already includes cached input tokens. Hermes exposes input, output, cache, reasoning, total, and estimated cost fields in its usage report.
+The input token field is the total input count, including cache-read and cache-write tokens. Cached counts are subsets, not additional tokens. This follows the OpenTelemetry GenAI convention. Anthropic raw input_tokens excludes cache read and cache creation tokens, so adapters must add those values when normalizing. Codex turn.completed input count already includes cached input tokens. Hermes supervisor runs request the native `--usage-file` report. The adapter adds main-loop and auxiliary input/output/cache/reasoning counts, uses `total_including_auxiliary` for estimated cost and API-call totals, and labels coverage. If the native file is unavailable, the stream result is retained but explicitly marked main-loop-only.
 
 ## Context assembly rules
 
@@ -41,7 +41,7 @@ The input token field is the total input count, including cache-read and cache-w
 
 For every run, collect what the provider or runtime actually reports:
 
-- input and output tokens, cache reads, cache writes, and reasoning tokens;
+- input and output tokens, cache reads, cache writes, reasoning tokens, provider API calls, and tool calls;
 - provider or gateway cost, clearly distinguished from estimates;
 - elapsed time, turns, tool calls, retries, and failed attempts;
 - accepted task outcome and held-out verification result;
@@ -69,7 +69,7 @@ The legacy openai/skills repository is deprecated and is not an Open ASS depende
 ## Known limits
 
 - Context estimates exclude provider-owned system prompts, hidden tool schemas, multimodal payloads, and runtime-added context.
-- Provider telemetry may omit auxiliary calls or report estimated rather than billed cost. Keep source and coverage visible.
+- Codex and Claude usage coverage is limited to what their CLI reports. Hermes native usage files include auxiliary calls. Costs remain estimates unless the provider explicitly reports billed cost. Keep source and coverage visible.
 - Local supervisor attempts contain only the usage reported by the invoked CLI. Missing usage is not zero usage.
 - MCP planning is read-only. It does not force a harness to load the plan. The supervisor can enforce an explicit ceiling against the actual Open ASS prompt, but provider system prompts, hidden tool schemas and runtime context remain outside the measured scope; reserve tokens for them.
 - Cloudflare AI Gateway costs are estimates where provider responses expose token/model metadata. Reconcile billed costs with the provider account.
@@ -77,4 +77,4 @@ The legacy openai/skills repository is deprecated and is not an Open ASS depende
 
 ## Next measurement milestone
 
-Run matched baseline/Open ASS tasks with Codex, Claude Code, and Hermes. Capture native usage reports, include auxiliary calls, and evaluate accepted outcomes on held-out cases. Only then select default budgets, cache settings, retrieval strategies, and any Cloudflare-hosted execution topology.
+Run matched baseline/Open ASS tasks with Codex, Claude Code, and Hermes. Compare API calls, auxiliary usage, token counts, cache reuse, elapsed time, rework and accepted outcomes on held-out cases. Only then select default budgets, cache settings, retrieval strategies, and any Cloudflare-hosted execution topology.
