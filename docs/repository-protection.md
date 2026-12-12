@@ -1,6 +1,6 @@
 # Repository protection and release gate
 
-The design PR policy is implemented in `.github/workflows/pr-policy.yml` and `scripts/pr_gate.py`. It deliberately reads policy from the trusted base commit and inspects pull-request content as Git data. It does not execute code from the pull request.
+The design PR policy is implemented in `.github/workflows/pr-policy.yml` and `scripts/pr_gate.py`. It deliberately reads policy from the trusted base commit and inspects pull-request content as Git data. It does not execute code from the pull request. Task authorization accepts either a direct owner comment or an auditable delegated-agent record based on explicit instruction in the active user conversation. Delegated identities and human owners are configured separately in `config/owners.json`.
 
 **The GitHub repository settings are a separate enforcement layer.** A workflow cannot protect `main` from direct pushes or a merge that bypasses checks.
 
@@ -53,6 +53,8 @@ The runtime and acceptance contract do not depend on GitHub Actions. The same ch
 - `python3 scripts/skills.py install --profile design-research --profile design-build --profile design-critique --profile design-domain-review --profile design-motion --profile design-qa`
 - `python3 scripts/skills.py audit`
 - `python3 scripts/openass.py design doctor`
+- `python3 scripts/openass.py design task-digest --task design/tasks/<issue>.json`
+- `python3 scripts/openass.py design task-authorize --task design/tasks/<issue>.json --issue <issue> --agent <delegated-agent-login> --delegated-by <owner-login> --reference <agent-issue-comment-url> --approved-at <comment-created-at>`
 - `python3 scripts/openass.py design validate-task --task design/tasks/<issue>.json --issue <issue> --require-approved`
 - `python3 scripts/openass.py design validate-evidence --evidence design/evidence/<issue>.json --require-review`
 

@@ -21,7 +21,7 @@ Before a visual change:
 2. Identify the actual application stack, preview method, design tokens, component system, breakpoints, and existing visual language.
 3. Confirm whether the task is refinement or redesign. Refinement preserves incumbent identity and everything outside scope. A redesign requires an explicit brief and approved new direction.
 4. Create `design/tasks/<issue-number>.json` from `contracts/design-task.schema.json` in draft state. It must name scope, goal, constraints, source files and hashes, visual references, and acceptance criteria.
-5. Commit the draft task, then run `python3 scripts/openass.py design task-digest --task design/tasks/<issue-number>.json`. The owner must post the exact returned `APPROVE DESIGN TASK <sha256>` line on the canonical GitHub issue. Record that comment URL, author, timestamp, and digest in the task approval block. Do not alter any digest-bound field after approval.
+5. Commit the draft task and calculate its immutable digest with `python3 scripts/openass.py design task-digest --task design/tasks/<issue-number>.json`. **For interactive work, an explicit user instruction in the active conversation authorizes the agent to proceed within the stated scope.** The agent records this as `mode: delegated_agent` using `python3 scripts/openass.py design task-authorize`, after posting an audit comment from its allowlisted GitHub identity. The comment must identify the delegating owner and exact task digest. The agent must never impersonate the owner. No owner copy/paste or manual issue approval is required. For asynchronous work without an active user instruction, retain the direct owner-comment path (`mode: owner_comment`). Record the comment URL, actor, delegating owner where applicable, timestamp, and digest. Do not alter any digest-bound field after authorization.
 6. For a new visual direction or major redesign, create a reference lock and specimen board before production UI code. The user approves the direction before implementation.
 7. If any gate is missing, stop before UI implementation. Continue only read-only discovery, research, and specification.
 
@@ -77,7 +77,7 @@ A missing tool or skill is recorded as **Not installed** or **Not run**. It is n
 
 Visual PRs must include:
 
-- An owner-approved task manifest at design/tasks/<issue>.json. The canonical issue comment must contain the exact immutable task digest, be authored by an allowlisted owner, and predate the tested implementation commit. The digest covers the goal, scope, constraints, acceptance criteria, source hashes, and reference lock. The manifest must be present and unchanged at the tested commit.
+- A task-authorized manifest at design/tasks/<issue>.json. The canonical issue comment must contain the exact immutable task digest and predate the tested implementation commit. Authorization may be a direct comment from an allowlisted human owner (`owner_comment`) or a delegated record from an allowlisted agent (`delegated_agent`) naming an allowlisted human owner who explicitly authorized the work in the active conversation. Delegated comments must use `DELEGATED DESIGN AUTHORIZATION <sha256>` and `DELEGATED BY @<owner>`. The digest covers the goal, scope, constraints, acceptance criteria, source hashes, and reference lock. The manifest must be present and unchanged at the tested commit.
 - An evidence manifest at design/evidence/<issue>.json. Its head_sha names the exact code commit that was rendered. Do not try to put a commit's own SHA inside the same commit.
 - Screenshots at 320, 390, 768, 1024, and 1440 CSS pixels.
 - Browser diagnostics and axe results.
@@ -87,7 +87,7 @@ Visual PRs must include:
 
 The capture command writes the evidence manifest and artifacts into those canonical paths. The agent inspects every screenshot and report, then records the independent review. Capture alone is not approval.
 
-The PR gate reads evidence as data and does not execute PR code. It verifies the owner approval comment, source hashes at the tested commit, screenshot/report hashes and dimensions, required viewport coverage, horizontal overflow, broken images, font failures, serious/critical accessibility violations, review metadata, no source changes after capture, and an approving current-head GitHub review.
+The PR gate reads evidence as data and does not execute PR code. It verifies the selected owner or delegated-agent authorization, canonical issue, actor allowlists, exact digest, timestamps, source hashes at the tested commit, screenshot/report hashes and dimensions, required viewport coverage, horizontal overflow, broken images, font failures, serious/critical accessibility violations, review metadata, no source changes after capture, and an approving current-head independent GitHub review.
 
 GitHub rulesets must independently require the relevant CI checks and an approving human reviewer other than the PR author. Evidence supplied by an agent is not itself independent attestation.
 
@@ -120,7 +120,8 @@ After the task is approved and the final code commit is checked out, capture:
 
 The task manifest must already exist at design/tasks/42.json and include the project DESIGN.md and source hashes. The command writes design/evidence/42.json and its screenshots/reports under design/evidence/42/. Validate with:
 
-    python3 scripts/openass.py design task-digest --task design/tasks/42.json --issue 42
+    python3 scripts/openass.py design task-digest --task design/tasks/42.json
+python3 scripts/openass.py design task-authorize --task design/tasks/42.json --issue 42 --agent <delegated-agent-login> --delegated-by <owner-login> --reference <agent-issue-comment-url> --approved-at <comment-created-at> --issue 42
     python3 scripts/openass.py design validate-task --task design/tasks/42.json --issue 42 --require-approved
     python3 scripts/openass.py design validate-evidence --evidence design/evidence/42.json --require-review
 
