@@ -219,6 +219,55 @@ class SupervisorTests(unittest.TestCase):
             self.assertEqual(usage["tokens"]["input"], 123)
             self.assertEqual(usage["tokens"]["cache_read"], 80)
 
+    def test_claude_pretty_json_usage_is_parsed_as_one_document(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "claude-pretty.json"
+            path.write_text(json.dumps({
+                "total_cost_usd":0.12,"model":"claude-sonnet-4-6","num_turns":3,
+                "usage":{"input_tokens":100,"cache_read_input_tokens":50,
+                         "cache_creation_input_tokens":10,"output_tokens":20}
+            },indent=2))
+            usage = supervisor.usage_from_output(path, "claude")
+            self.assertEqual(usage["provider_cost_cents"], 12)
+            self.assertEqual(usage["tokens"]["input"], 160)
+            self.assertEqual(usage["tokens"]["output"], 20)
+
+    def test_hermes_usage_file_includes_auxiliary_inference(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "hermes.jsonl"
+            report = Path(folder) / "usage.json"
+            output.write_text(
+                json.dumps({"type":"tool_use"}) + "\\n" +
+                json.dumps({"type":"result","provider":"openrouter","model":"openai/gpt-5.5","num_turns":3}) + "\\n")
+            report.write_text(json.dumps({
+                "input_tokens":1000,"output_tokens":200,"cache_read_tokens":800,
+                "cache_write_tokens":20,"reasoning_tokens":30,"estimated_cost_usd":0.01,
+                "api_calls":3,"provider":"openrouter","model":"openai/gpt-5.5",
+                "auxiliary":{"input_tokens":40,"output_tokens":5,"cache_read_tokens":10,
+                             "cache_write_tokens":0,"reasoning_tokens":2,
+                             "estimated_cost_usd":0.002,"api_calls":1},
+                "total_including_auxiliary":{"estimated_cost_usd":0.012,
+                                             "total_tokens":1245,"api_calls":4}
+            }))
+            usage = supervisor.usage_from_output(output,"hermes",report)
+            self.assertIsNone(usage["provider_cost_cents"])
+            self.assertEqual(usage["estimated_cost_cents"],2)
+            self.assertEqual(usage["api_calls"],4)
+            self.assertEqual(usage["usage_source"],"hermes-usage-file")
+            self.assertEqual(usage["usage_coverage"],"main-plus-auxiliary")
+            self.assertEqual(usage["tokens"],{"input":1040,"output":205,"total":1245,
+                                              "cache_read":810,"cache_write":20,"reasoning":32})
+            self.assertEqual(usage["tool_calls"],1)
+
+    def test_supervisor_requests_hermes_usage_file(self):
+        self.enter(self.runtime(SIMPLE))
+        result=supervisor.run(self.db,self.task,"hermes","engineer","worker",
+                              root=ROOT,reserve_cents=20,execute=True,ack_unmetered=True)
+        self.assertEqual(result["status"],"verifying")
+        call=supervisor.harness.command.call_args_list[-1]
+        self.assertIn(".openass/runs/",call.kwargs["usage_file"])
+        self.assertTrue(call.kwargs["usage_file"].endswith(".usage.json"))
+
     def test_claude_usage_adds_cached_tokens_to_input_total(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "claude.json"
