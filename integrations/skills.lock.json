@@ -125,7 +125,7 @@
     {
       "id": "design-taste-frontend",
       "source": "Leonxlnx/taste-skill",
-      "revision": "45ed32d8fa7ebbcd7ebd4e570e40bb1feed14018",
+      "revision": "952435f63acece7d2fcb4b4d3c1786c1c43603e0",
       "directory": "skills/taste-skill",
       "license": "MIT",
       "description": "Taste-led frontend implementation, design consistency, layout checks and craft references",
