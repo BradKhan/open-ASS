@@ -296,7 +296,8 @@ def append_record(record, ledger=DEFAULT_LEDGER, root=ROOT):
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
             raise EfficiencyError("usage ledger must be a regular file")
-        os.fchmod(fd, 0o600)
+        if hasattr(os, "fchmod"):
+            os.fchmod(fd, 0o600)
         if info.st_size + len(line) > MAX_LEDGER_BYTES:
             raise EfficiencyError("usage ledger exceeds 50 MB; archive it before appending")
         view = memoryview(line)
@@ -326,7 +327,7 @@ def read_ledger(ledger=DEFAULT_LEDGER, root=ROOT):
             raise EfficiencyError("usage ledger must be a regular file")
         if info.st_size > MAX_LEDGER_BYTES:
             raise EfficiencyError("usage ledger exceeds 50 MB; archive it before reporting")
-        if stat.S_IMODE(info.st_mode) & 0o077:
+        if os.name != "nt" and stat.S_IMODE(info.st_mode) & 0o077:
             raise EfficiencyError("usage ledger permissions must be private (0600)")
         with os.fdopen(fd, "r", encoding="utf-8") as stream:
             fd = None
