@@ -292,7 +292,8 @@ def terminate(process):
 def run(db,task_id,runtime,role,actor,root=ROOT,timeout=900,reserve_cents=0,
         execute=False,ack_unmetered=False,include_skills=(),
         popen=subprocess.Popen,sleep=time.sleep,clock=time.monotonic,
-        backend="local",container_image=None):
+        backend="local",container_image=None,context_budget_tokens=None,
+        context_reserve_tokens=0,tokenizer="heuristic",model=None):
     init(db)
     snapshot=lifecycle.show(db,task_id)
     if snapshot["state"]!="ready":raise SupervisorError("task must be ready")
@@ -310,20 +311,35 @@ def run(db,task_id,runtime,role,actor,root=ROOT,timeout=900,reserve_cents=0,
         raise SupervisorError("reserve-cents must be positive")
     if reserve_cents>snapshot["budget"]-snapshot["spent"]:
         raise SupervisorError("insufficient reserved task budget")
-    if not execute:
-        return {"status":"dry-run","task":task_id,"harness":runtime,"role":role,
-                "argv":cmd,"reserve_cents":reserve_cents,
-                "note":"No inference or task-state mutation. Use --execute and --ack-unmetered."}
-    if not ack_unmetered:
-        raise SupervisorError("runtime has no proven hard dollar cap; pass --ack-unmetered to authorize")
-    safe_branch(root)
-    if not shutil_which(cmd[0]):raise SupervisorError("agent CLI missing: "+cmd[0])
     prompt=harness.make_prompt(role,root=root,include_skills=include_skills)
     # Acceptance criteria are part of the actual handoff and therefore belong
     # in its digest and token estimate.
     prompt += "\n\nACCEPTED ISSUE #"+str(snapshot["issue"])+":\n"+snapshot["criteria"]
+    measured_context=efficiency.measure_prompt_budget(
+        prompt,context_budget_tokens,context_reserve_tokens,tokenizer,model)
     context_bundle_sha256=hashlib.sha256(prompt.encode("utf-8")).hexdigest()
-    estimated_context_tokens=efficiency.estimate_tokens(prompt)["tokens"]
+    estimated_context_tokens=measured_context["measurement"]["tokens"]
+    context_measurement=dict(measured_context["measurement"])
+    context_measurement["scope"]=(
+        "Open ASS handoff plus accepted issue criteria; excludes provider system prompts, "
+        "tool schemas and other harness context")
+    if not execute:
+        return {"status":"dry-run","task":task_id,"harness":runtime,"role":role,
+                "argv":cmd,"reserve_cents":reserve_cents,
+                "context_bundle_sha256":context_bundle_sha256,
+                "estimated_context_tokens":estimated_context_tokens,
+                "context_measurement":context_measurement,
+                "context_budget":measured_context["budget"],
+                "note":"No inference or task-state mutation. A configured context budget is enforced before execution."}
+    if measured_context["budget"] is not None and not measured_context["budget"]["within_budget"]:
+        raise SupervisorError(
+            "context budget exceeded before inference: measured "
+            +str(measured_context["budget"]["measured_tokens"])+" tokens, usable "
+            +str(measured_context["budget"]["usable_tokens"]))
+    if not ack_unmetered:
+        raise SupervisorError("runtime has no proven hard dollar cap; pass --ack-unmetered to authorize")
+    safe_branch(root)
+    if not shutil_which(cmd[0]):raise SupervisorError("agent CLI missing: "+cmd[0])
     directory=root/".openass"/"runs"
     if directory.is_symlink() or not directory.resolve().is_relative_to(root.resolve()):
         raise SupervisorError("unsafe runtime artifact directory")
@@ -334,6 +350,8 @@ def run(db,task_id,runtime,role,actor,root=ROOT,timeout=900,reserve_cents=0,
             "budget_reservation_cents":reserve_cents,
             "context_bundle_sha256":context_bundle_sha256,
             "estimated_context_tokens":estimated_context_tokens,
+            "context_measurement":context_measurement,
+            "context_budget":measured_context["budget"],
             "provider_reported_cost_cents":None,
             "note":"Reservation is NOT measured spend; host must set actual provider billing limits."}
     process=None
@@ -429,6 +447,10 @@ def main():
     a.add_argument("--timeout",type=int,default=900)
     a.add_argument("--reserve-cents",type=int,required=True)
     a.add_argument("--include-skill",action="append",default=[])
+    a.add_argument("--context-budget-tokens",type=int)
+    a.add_argument("--context-reserve-tokens",type=int,default=0)
+    a.add_argument("--tokenizer",choices=("heuristic","tiktoken"),default="heuristic")
+    a.add_argument("--model")
     a.add_argument("--execute",action="store_true")
     a.add_argument("--ack-unmetered",action="store_true")
     a.add_argument("--backend",choices=("local","container"),default="local")
@@ -444,7 +466,10 @@ def main():
                            timeout=args.timeout,reserve_cents=args.reserve_cents,
                            execute=args.execute,ack_unmetered=args.ack_unmetered,
                            include_skills=args.include_skill,
-                           backend=args.backend,container_image=args.container_image)
+                           backend=args.backend,container_image=args.container_image,
+                           context_budget_tokens=args.context_budget_tokens,
+                           context_reserve_tokens=args.context_reserve_tokens,
+                           tokenizer=args.tokenizer,model=args.model)
             else:result=recover(db,args.task,args.actor,args.stale_seconds)
         print(json.dumps(result,indent=2))
     except (SupervisorError,lifecycle.LifecycleError,agents.AgentError,
