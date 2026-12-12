@@ -87,6 +87,10 @@ class EfficiencyTests(unittest.TestCase):
             rows = efficiency.read_ledger(Path(".openass/efficiency/usage.jsonl"), root)
             self.assertEqual(rows, [record])
             self.assertNotIn("prompt", path.read_text())
+            path.chmod(0o644)
+            efficiency.append_record(record,Path(".openass/efficiency/usage.jsonl"),root)
+            self.assertEqual(path.stat().st_mode & 0o777,0o600)
+            self.assertEqual(len(efficiency.read_ledger(Path(".openass/efficiency/usage.jsonl"),root)),2)
 
     def test_ledger_rejects_traversal_and_symlinks(self):
         with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as outside:
@@ -100,6 +104,11 @@ class EfficiencyTests(unittest.TestCase):
                 efficiency.append_record(
                     efficiency.make_record("openai", "test", 1, 1),
                     Path("link/usage.jsonl"), root)
+            external_file=Path(outside)/"external.jsonl"
+            external_file.write_text("{}\\n")
+            (root/"usage-link.jsonl").symlink_to(external_file)
+            with self.assertRaisesRegex(efficiency.EfficiencyError,"symlinks"):
+                efficiency.read_ledger(Path("usage-link.jsonl"),root)
 
     def test_report_aggregates_cost_cache_and_acceptance_without_imputation(self):
         with tempfile.TemporaryDirectory() as tmp:
