@@ -155,7 +155,11 @@ def fetch_bytes(url, limit):
             destination = urllib.parse.urlparse(newurl)
             if destination.scheme != "https" or destination.hostname not in ("api.github.com", "raw.githubusercontent.com", "github.com"):
                 raise SkillError("unsafe download redirect")
-            return super().redirect_request(request, fp, code, msg, headers, newurl)
+            redirected = super().redirect_request(request, fp, code, msg, headers, newurl)
+            if redirected is not None and destination.hostname != "api.github.com":
+                redirected.remove_header("Authorization")
+                redirected.unredirected_hdrs.pop("Authorization", None)
+            return redirected
     opener = urllib.request.build_opener(StrictRedirect)
     try:
         with opener.open(req, timeout=25) as res:
