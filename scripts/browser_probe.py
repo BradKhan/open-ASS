@@ -76,7 +76,7 @@ def _local_server(html, root=ROOT):
     try:
         resolved = confined_path(html, root)
     except BrowserError as exc:
-        raise BrowserError("local HTML source must be inside the selected project: " + str(exc)) from exc
+        raise BrowserError("local HTML source must be inside the repository's selected project: " + str(exc)) from exc
     if not resolved.is_file():
         raise BrowserError("missing local HTML source")
     payload = resolved.read_bytes()

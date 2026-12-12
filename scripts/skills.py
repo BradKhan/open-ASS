@@ -362,7 +362,7 @@ def project_path(root, relative, label):
     for part in path.parts:
         target = target / part
         if target.is_symlink():
-            raise SkillError(label + " path contains a symlink: " + str(target))
+            raise SkillError(label + " directory escapes repository or is a symlink: " + str(target))
     if not target.resolve().is_relative_to(root):
         raise SkillError(label + " path escapes the project")
     return target
