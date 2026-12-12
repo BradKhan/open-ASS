@@ -98,9 +98,13 @@ class SkillCatalogTests(unittest.TestCase):
         self.assertEqual(taste["bundle"]["sources"][1]["include"], ["LICENSE"])
         self.assertEqual(skills.MAX_FILES, 2200)
         self.assertIn(".webp", skills.ALLOWED_EXT)
-        adapter = next(x for x in catalog["skills"] if x["id"] == "web-design-guidelines")
-        self.assertEqual(adapter["source"], "BradKhan/open-ASS")
-        self.assertNotEqual(adapter["source"], "vercel-labs/agent-skills")
+        vercel_guidelines = next(x for x in catalog["skills"] if x["id"] == "web-design-guidelines")
+        self.assertEqual(vercel_guidelines["source"], "vercel-labs/agent-skills")
+        self.assertEqual(vercel_guidelines["revision"], "18e8440f8e9eebe072fe1617bf19af957e942a97")
+        self.assertIn("references/**", vercel_guidelines["bundle"]["sources"][0]["include"])
+        react = next(x for x in catalog["skills"] if x["id"] == "vercel-react-best-practices")
+        self.assertEqual(react["revision"], vercel_guidelines["revision"])
+        self.assertIn("REFERENCE.md", react["bundle"]["sources"][0]["include"])
 
     def test_design_profiles_route_by_responsibility(self):
         catalog = skills.load()
