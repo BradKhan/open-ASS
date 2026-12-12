@@ -7,7 +7,7 @@ Open ASS installs third-party Agent Skills as pinned source bundles. A bundle ma
 | Profile | Purpose |
 |---|---|
 | design-research | Refero reference research and UI/UX Pro Max searchable design intelligence |
-| design-build | Anthropic Frontend Design and Taste implementation/checking |
+| design-build | Anthropic Frontend Design, Taste implementation/checking, and Vercel React/Next.js performance guidance |
 | design-critique | Impeccable critique and Better Interface review |
 | design-domain-review | Separate accessibility, layout, writing, typography, color, UI, motion and viewport reviews |
 | design-motion | Emil design engineering, choreography, and motion review |
