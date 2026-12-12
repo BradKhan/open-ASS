@@ -14,12 +14,17 @@ async def main():
         args=[str(ROOT/"scripts/mcp_server.py")], cwd=str(ROOT))
     async with Client(server) as client:
         tools = await client.list_tools()
-        expected={"openass_agent_plan","openass_context_plan","openass_skill_profiles"}
+        expected={"openass_agent_plan","openass_context_plan","openass_skill_profiles","openass_efficiency_plan"}
         names = {tool.name for tool in tools.tools}
         assert names == expected, (names, expected)
         result=await client.call_tool("openass_agent_plan", {"role":"reviewer"})
         assert not result.is_error, result
         assert "reviewer" in str(result.content)
+        plan=await client.call_tool("openass_efficiency_plan", {"role":"engineer","budget_tokens":100000})
+        assert not plan.is_error, plan
+        import json
+        payload=json.loads("".join(getattr(item,"text","") for item in plan.content))
+        assert payload["budget"]["within_budget"], payload
         print("OFFICIAL MCP SDK: subprocess handshake, discovery and tool call PASS")
 
 if __name__ == "__main__":
