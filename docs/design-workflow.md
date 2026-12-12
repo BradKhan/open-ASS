@@ -42,6 +42,7 @@ Skills are selected by responsibility and stage. Do not concatenate every skill 
 | Research | Refero Design | UI/UX Pro Max | Source-verified reference lock |
 | Art direction | Anthropic Frontend Design | Existing project DESIGN.md | Approved visual thesis and specimen |
 | Implementation | Taste | Existing framework/component system | Scoped UI implementation |
+| React/Next performance | Vercel React Best Practices | Project architecture and runtime constraints | Stack-specific performance review |
 | Critique | Impeccable | Better Interface | Ranked evidence-based findings |
 | Domain review | Better Accessibility, Layout, Writing, Typography, Colors, UI, Motion | Better Interface orchestrates | Separate domain coverage |
 | Interaction refinement | Emil Design Engineering, Choreograph | Animation Performance, Review Animations | Purposeful interaction details |
