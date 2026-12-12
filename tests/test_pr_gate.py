@@ -185,13 +185,13 @@ class VisualEvidenceGateTests(unittest.TestCase):
         }
         self.comment = {
             "html_url": self.reference,
-            "user": {"login": "project-owner"},
+            "user": {"login": "project-owner", "type": "User"},
             "issue_url": "https://api.github.com/repos/example-org/example-project/issues/42",
             "body": "APPROVE DESIGN TASK " + self.task_digest,
             "created_at": "2026-12-11T10:00:00Z",
         }
         self.reviews = [{
-            "user": {"login": "independent-reviewer"},
+            "user": {"login": "independent-reviewer", "type": "User"},
             "state": "APPROVED",
             "commit_id": self.head_sha,
             "submitted_at": "2026-12-11T13:00:00Z",
@@ -222,6 +222,23 @@ class VisualEvidenceGateTests(unittest.TestCase):
         self.comment = dict(self.comment, body="I have read the proposal.")
         with patch.object(gate, "github_get_json", side_effect=self.api):
             with self.assertRaisesRegex(gate.GateError, "exact task digest"):
+                gate.validate_design_pr(self.pull, 42)
+
+    def test_visual_pr_rejects_owner_approval_from_a_bot(self):
+        self.comment = dict(self.comment, user={"login": "project-owner", "type": "Bot"})
+        with patch.object(gate, "github_get_json", side_effect=self.api):
+            with self.assertRaisesRegex(gate.GateError, "human GitHub user"):
+                gate.validate_design_pr(self.pull, 42)
+
+    def test_visual_pr_rejects_independent_review_from_a_bot(self):
+        self.reviews = [{
+            "user": {"login": "independent-reviewer", "type": "Bot"},
+            "state": "APPROVED",
+            "commit_id": self.head_sha,
+            "submitted_at": "2026-12-11T13:00:00Z",
+        }]
+        with patch.object(gate, "github_get_json", side_effect=self.api):
+            with self.assertRaisesRegex(gate.GateError, "independent reviewer must approve"):
                 gate.validate_design_pr(self.pull, 42)
 
     def test_visual_pr_rejects_missing_owner_approval(self):
