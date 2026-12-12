@@ -1,31 +1,51 @@
 ---
 name: web-design-guidelines
-description: Technical web-interface compliance review. Use after design direction is locked to inspect accessibility, semantics, responsive behavior, forms, images, performance, interaction and implementation details. This is an adapter to Vercel's upstream guidance, not a redistributed copy.
+description: Review UI code for Web Interface Guidelines compliance. Use when asked to "review my UI", "check accessibility", "audit design", "review UX", or "check my site against best practices".
+metadata:
+  author: vercel
+  version: "1.1.0"
+  argument-hint: <file-or-pattern>
 ---
 
-# Vercel Web Design Guidelines adapter
+# Web Interface Guidelines
 
-This is a first-party Open ASS adapter. The upstream Vercel repository has no explicit license file at the pinned revision, so its skill text is deliberately not vendored or redistributed here.
+Review files for compliance with Web Interface Guidelines.
 
-## Required source retrieval
+## How It Works
 
-Before each review, retrieve these exact files from the pinned upstream revision recorded in `integrations/design-references.json`:
+1. Read the bundled guidelines at [references/command.md](references/command.md)
+2. Read the specified files (or prompt user for files/pattern)
+3. Check against all rules in the guidelines
+4. Output findings in the terse `file:line` format
 
-- `skills/web-design-guidelines/SKILL.md`
-- `skills/web-design-guidelines/references/command.md`
+## Guidelines Source
 
-Use the pinned commit, not the moving `main` branch. Verify the Git blob SHA against the reference manifest. If the source cannot be fetched or verified, mark this skill **Not run**. Do not reconstruct its rules from memory or claim that it was applied.
+The rules are bundled with this skill in the [references/command.md](references/command.md) file. Read that file before each review. Do not fetch rules from the network.
 
-## Role and authority
+The snapshot is pinned to a specific upstream commit:
 
-- This is a technical compliance audit, not an art-direction authority.
-- Run after the visual direction, project `DESIGN.md`, task brief and reference lock are established.
-- Project-owned decisions and approved design tokens take precedence over upstream stylistic preferences.
-- Report accessibility, semantics, responsiveness, form behavior, media, performance and interaction defects with file/line evidence.
-- Do not recommend generic redesigns, arbitrary typography, new palettes, new component libraries or visual changes outside the approved scope.
-- Distinguish source findings from findings that require a rendered browser observation.
-- Never describe a check as passed unless the exact source was loaded and the relevant check was performed.
+Source: https://github.com/vercel-labs/web-interface-guidelines/blob/434b7f91364665f2f733b310ec54809bf8f37937/command.md
 
-## Portable fallback
+SHA-256: `d246b026f4f29b5823a9cc857f9edf3d2507002e055e32040cadeaf3b38e0234`
 
-When the upstream source is unavailable, the role is **Not run**. Other installed skills may still perform their own explicitly named checks, but must not be represented as Vercel review.
+The file contains all the rules and output format instructions.
+Where it says `$ARGUMENTS`, use the files or pattern the user asked to review.
+
+## Updating the Guidelines
+
+To update the snapshot to a newer upstream version:
+
+1. Get the latest commit SHA: `gh api repos/vercel-labs/web-interface-guidelines/commits/main --jq .sha`
+2. Download it: `curl -fsSL https://raw.githubusercontent.com/vercel-labs/web-interface-guidelines/<SHA>/command.md -o references/command.md`
+3. Review the changes, then update the Source URL and SHA-256 above (`shasum -a 256 references/command.md`)
+4. Regenerate `skills/web-design-guidelines.zip` so it matches the updated folder
+
+## Usage
+
+When a user provides a file or pattern argument:
+1. Read [references/command.md](references/command.md)
+2. Read the specified files
+3. Apply all rules from the guidelines
+4. Output findings using the format specified in the guidelines
+
+If no files specified, ask the user which files to review.
