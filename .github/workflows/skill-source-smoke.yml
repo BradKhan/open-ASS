@@ -126,4 +126,3 @@ jobs:
 
           print("Pinned Chromium runtime launch PASS")
           PY
-          PY
