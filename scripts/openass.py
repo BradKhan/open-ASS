@@ -14,8 +14,8 @@ SCRIPTS = {"verify": "verify.py", "init": "init_project.py",
            "attest": "attest.py", "bootstrap": "project_setup.py", "role-sync": "role_sync.py", "task": "lifecycle.py", "harness": "harness.py", "quality": "product_quality.py", "design": "design.py", "evaluate": "adversarial_eval.py", "browser": "browser_probe.py", "readiness": "readiness.py", "run": "supervisor.py", "github-admin": "github_admin.py", "harness-check": "harness_compat.py", "live-smoke": "live_smoke.py", "dispatch": "dispatch.py", "activate": "activation.py", "bench": "eval_suite.py"}
 
 
-def run(path, args=()):
-    return subprocess.call([sys.executable, str(ROOT / "scripts" / path), *args], cwd=ROOT)
+def run(path, args=(), cwd=ROOT):
+    return subprocess.call([sys.executable, str(ROOT / "scripts" / path), *args], cwd=cwd)
 
 
 def hook(operation):
@@ -49,7 +49,10 @@ def main():
     rest = args.rest
     try:
         if args.command in SCRIPTS:
-            return run(SCRIPTS[args.command], rest)
+            # Design commands are portable: preserve the caller's working directory
+            # so target-project discovery defaults to the repository being worked on.
+            cwd = Path.cwd() if args.command == "design" else ROOT
+            return run(SCRIPTS[args.command], rest, cwd=cwd)
         if args.command == "doctor":
             result = run("doctor.py")
             for name in ("agents.py", "skills.py", "context.py", "security_baseline.py", "design.py"):

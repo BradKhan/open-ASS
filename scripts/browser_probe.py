@@ -49,13 +49,36 @@ def write_json(path, value):
     Path(path).write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
 
 
-def _local_server(html):
-    html = Path(html)
-    if not html.is_file() or html.is_symlink():
-        raise BrowserError("missing or symlinked HTML source")
-    resolved = html.resolve()
-    if not resolved.is_relative_to(ROOT.resolve()):
-        raise BrowserError("local HTML source must be inside the repository")
+def confined_path(value, root=ROOT):
+    root = Path(root).resolve()
+    path = Path(value)
+    if path.is_absolute():
+        try:
+            relative = path.relative_to(root)
+        except ValueError as exc:
+            raise BrowserError("path must be inside the selected project") from exc
+    else:
+        relative = path
+    if any(part in ("", ".", "..") for part in relative.parts):
+        raise BrowserError("unsafe project-relative path")
+    candidate = root
+    for part in relative.parts:
+        candidate = candidate / part
+        if candidate.is_symlink():
+            raise BrowserError("refusing symlinked project path: " + str(candidate))
+    resolved = candidate.resolve()
+    if not resolved.is_relative_to(root):
+        raise BrowserError("path escapes the selected project")
+    return resolved
+
+
+def _local_server(html, root=ROOT):
+    try:
+        resolved = confined_path(html, root)
+    except BrowserError as exc:
+        raise BrowserError("local HTML source must be inside the selected project: " + str(exc)) from exc
+    if not resolved.is_file():
+        raise BrowserError("missing local HTML source")
     payload = resolved.read_bytes()
     filename = resolved.name
 
@@ -90,16 +113,19 @@ def _local_server(html):
     return server, thread, target
 
 
-def probe(source, axe, out, head_sha, viewports=DEFAULT_VIEWPORTS, task_id="manual"):
+def probe(source, axe, out, head_sha, viewports=DEFAULT_VIEWPORTS, task_id="manual", root=ROOT):
+    root = Path(root).resolve(strict=True)
+    if not root.is_dir():
+        raise BrowserError("selected project root must be a directory")
     if not re.fullmatch(r"[a-f0-9]{40}", str(head_sha)):
         raise BrowserError("requires exact Git revision")
-    current = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=False)
+    current = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=False)
     if current.returncode or current.stdout.strip() != head_sha:
         raise BrowserError("capture SHA must equal the current checked-out Git HEAD")
     if not isinstance(viewports, (tuple, list)) or tuple(viewports) != DEFAULT_VIEWPORTS:
         raise BrowserError("required viewports are 320, 390, 768, 1024 and 1440")
-    axe = Path(axe)
-    if not axe.is_file() or axe.is_symlink():
+    axe = confined_path(axe, root)
+    if not axe.is_file():
         raise BrowserError("missing pinned local axe-core script")
     if not isinstance(task_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", task_id):
         raise BrowserError("invalid task ID")
@@ -117,11 +143,9 @@ def probe(source, axe, out, head_sha, viewports=DEFAULT_VIEWPORTS, task_id="manu
             raise BrowserError("preview URL has an invalid port") from exc
         target = raw_source
     else:
-        local_html = Path(raw_source)
+        local_html = confined_path(raw_source, root)
         target = None
-    out = Path(out)
-    if not out.resolve().is_relative_to(ROOT.resolve()) or out.is_symlink():
-        raise BrowserError("artifact directory escapes repository or is a symlink")
+    out = confined_path(out, root)
     out.mkdir(parents=True, exist_ok=True)
     try:
         from playwright.sync_api import sync_playwright
@@ -130,7 +154,7 @@ def probe(source, axe, out, head_sha, viewports=DEFAULT_VIEWPORTS, task_id="manu
 
     server = thread = None
     if local_html is not None:
-        server, thread, target = _local_server(local_html)
+        server, thread, target = _local_server(local_html, root=root)
 
     console_errors, page_errors, failed_requests, failed_responses = [], [], [], []
     checks, screenshots, violations, passes, incomplete = [], [], [], [], []
@@ -226,7 +250,7 @@ def probe(source, axe, out, head_sha, viewports=DEFAULT_VIEWPORTS, task_id="manu
                     screenshots.append({
                         "kind": "screenshot", "viewport": width, "width": image_width,
                         "height": image_height, "viewport_height": height,
-                        "path": image_path.relative_to(ROOT).as_posix(),
+                        "path": image_path.relative_to(root).as_posix(),
                         "sha256": hashlib.sha256(raw).hexdigest()
                     })
                 page.emulate_media(reduced_motion="reduce")
@@ -267,9 +291,9 @@ def probe(source, axe, out, head_sha, viewports=DEFAULT_VIEWPORTS, task_id="manu
     write_json(browser_path, browser_report)
     write_json(axe_path, accessibility_report)
     artifacts = [
-        {"kind": "browser", "path": browser_path.relative_to(ROOT).as_posix(),
+        {"kind": "browser", "path": browser_path.relative_to(root).as_posix(),
          "sha256": hashlib.sha256(browser_path.read_bytes()).hexdigest()},
-        {"kind": "accessibility", "path": axe_path.relative_to(ROOT).as_posix(),
+        {"kind": "accessibility", "path": axe_path.relative_to(root).as_posix(),
          "sha256": hashlib.sha256(axe_path.read_bytes()).hexdigest()},
         *screenshots
     ]
@@ -286,18 +310,19 @@ def probe(source, axe, out, head_sha, viewports=DEFAULT_VIEWPORTS, task_id="manu
     manifest_path = out / "manifest.json"
     write_json(manifest_path, manifest)
     return {"browser": browser_report, "accessibility": accessibility_report,
-            "manifest": manifest_path.relative_to(ROOT).as_posix()}
+            "manifest": manifest_path.relative_to(root).as_posix()}
 
 
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--project-root", type=Path, default=None)
     source = p.add_mutually_exclusive_group(required=True)
     source.add_argument("--html", type=Path)
     source.add_argument("--url")
     p.add_argument("--axe-js", type=Path, required=True)
-    p.add_argument("--out", type=Path, default=ROOT / ".openass/quality")
+    p.add_argument("--out", type=Path, default=None)
     p.add_argument("--head-sha", required=True)
     p.add_argument("--task-id", default="manual")
     p.add_argument("--viewports", default="320,390,768,1024,1440")
@@ -306,8 +331,12 @@ def main():
         viewports = tuple(int(x) for x in a.viewports.split(","))
         if viewports != DEFAULT_VIEWPORTS:
             raise BrowserError("required viewports are 320,390,768,1024,1440")
-        report = probe(a.html if a.html else a.url, a.axe_js, a.out,
-                       a.head_sha, viewports=viewports, task_id=a.task_id)
+        target_root = (a.project_root if a.project_root is not None else Path.cwd()).resolve(strict=True)
+        report = probe(
+            a.html if a.html else a.url, a.axe_js,
+            a.out if a.out is not None else target_root / ".openass/quality",
+            a.head_sha, viewports=viewports, task_id=a.task_id, root=target_root
+        )
         print(json.dumps(report, indent=2))
         if not report["browser"]["passed"] or report["accessibility"]["blockers"]:
             raise SystemExit(1)

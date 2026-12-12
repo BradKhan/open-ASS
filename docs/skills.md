@@ -13,9 +13,13 @@ Open ASS installs third-party Agent Skills as pinned source bundles. A bundle ma
 | design-motion | Emil design engineering, choreography, and motion review |
 | design-qa | Vercel Web Design Guidelines and Playwright browser verification |
 
-Install the design profiles together:
+Install the design profiles into a target repository from a shared Open ASS checkout:
 
-    python3 scripts/openass.py design install-skills
+    python3 /path/to/open-ASS/scripts/openass.py skills install --project-root /path/to/target-project --profile design-research --profile design-build --profile design-critique --profile design-domain-review --profile design-motion --profile design-qa
+
+The target must be the top level of a Git working tree. The pinned catalog remains in Open ASS; the inert bundles and provenance receipts are installed into the target project's .agents/skills directory. Audit the target with:
+
+    python3 /path/to/open-ASS/scripts/openass.py skills audit --project-root /path/to/target-project
 
 The source bundles are opt-in. They are not automatically concatenated into model context, and downloaded scripts are never executed during installation.
 
@@ -23,9 +27,9 @@ The source bundles are opt-in. They are not automatically concatenated into mode
 
 The separately pinned runtime includes Node/npm, Impeccable CLI, UI/UX Pro Max CLI, Python Playwright, Chromium, and axe-core.
 
-    python3 scripts/openass.py design doctor
-    python3 scripts/openass.py design install-runtime
-    python3 scripts/openass.py design doctor
+    python3 /path/to/open-ASS/scripts/openass.py design doctor --project-root /path/to/target-project
+    python3 /path/to/open-ASS/scripts/openass.py design install-runtime --project-root /path/to/target-project
+    python3 /path/to/open-ASS/scripts/openass.py design doctor --project-root /path/to/target-project
 
 The runtime installer requires the exact Node/npm versions in integrations/design-runtime.lock.json. It installs npm packages with --ignore-scripts, creates a project-local Python virtual environment, installs the pinned Playwright version, and installs Chromium. It does not install Node globally or run skill-provided scripts.
 
@@ -33,15 +37,15 @@ The runtime installer requires the exact Node/npm versions in integrations/desig
 
     python3 scripts/openass.py design plan
     python3 scripts/openass.py design doctor
-    python3 scripts/openass.py design taste --target http://localhost:3000 --arm --kind software --category "your product" --primary "Talk to us"
-    python3 scripts/openass.py design taste --target http://localhost:3000
-    python3 scripts/openass.py design tool impeccable --help
-    python3 scripts/openass.py design tool uipro --help
-    python3 scripts/openass.py design tool playwright-cli --help
-    python3 scripts/openass.py design references fetch
-    python3 scripts/openass.py design validate-task --task design/tasks/42.json --issue 42 --require-approved
-    python3 scripts/openass.py design capture --url https://preview.example --task-id 42
-    python3 scripts/openass.py design validate-evidence --evidence design/evidence/42.json --require-review
+    python3 /path/to/open-ASS/scripts/openass.py design taste --project-root /path/to/target-project --target http://localhost:3000 --arm --kind software --category "your product" --primary "Talk to us"
+    python3 /path/to/open-ASS/scripts/openass.py design taste --project-root /path/to/target-project --target http://localhost:3000
+    python3 /path/to/open-ASS/scripts/openass.py design tool --project-root /path/to/target-project impeccable --help
+    python3 /path/to/open-ASS/scripts/openass.py design tool --project-root /path/to/target-project uipro --help
+    python3 /path/to/open-ASS/scripts/openass.py design tool --project-root /path/to/target-project playwright-cli --help
+    python3 /path/to/open-ASS/scripts/openass.py design references --project-root /path/to/target-project fetch
+    python3 /path/to/open-ASS/scripts/openass.py design validate-task --project-root /path/to/target-project --task design/tasks/42.json --issue 42 --require-approved
+    python3 /path/to/open-ASS/scripts/openass.py design capture --project-root /path/to/target-project --url https://preview.example --task-id 42
+    python3 /path/to/open-ASS/scripts/openass.py design validate-evidence --project-root /path/to/target-project --evidence design/evidence/42.json --require-review
 
 Taste's finish gate is invoked manually. Open ASS does not install Claude, Codex, Hermes, shell, or Git hooks on the user's behalf. Its local state remains in ignored .taste-skill/ directories. Create and approve the task manifest before implementation or capture. The capture command requires that approved task and writes an evidence manifest at design/evidence/<issue>.json plus artifacts under design/evidence/<issue>/. Refero's live MCP is a separate connection. The official Vercel Web Design Guidelines skill bundles its pinned command snapshot, so review works offline. Vercel React Best Practices includes its complete REFERENCE.md and rule set.
 

@@ -97,31 +97,40 @@ Preview deployment and production deployment are separate. No preview Worker, pr
 
 ## Runtime execution
 
-Install the needed pinned skill bundles as inert data, then inspect the available runtime:
+Open ASS can run as a shared framework checkout against a separate target repository. The framework checkout supplies the pinned skill catalog, runtime lock, schemas, and validators. The target project receives the installed skill bundles, isolated runtime, task manifests, and evidence. It does not need a copy of the Open ASS framework.
 
-    python3 scripts/openass.py skills install --profile design-research --profile design-build --profile design-critique --profile design-domain-review --profile design-motion --profile design-qa
-    python3 scripts/openass.py design doctor
-    python3 scripts/openass.py design install-runtime
-    python3 scripts/openass.py design doctor
+Set the two roots explicitly:
 
-The runtime is pinned in integrations/design-runtime.lock.json. npm lifecycle scripts are disabled, the Python environment is local to the repository, and Chromium is downloaded only by the explicit install-runtime command. Node is never installed globally by Open ASS.
+    OPEN_ASS=/path/to/open-ASS
+    PROJECT_ROOT=/path/to/target-project
+
+Install the needed pinned skill bundles as inert data, then inspect the target project's runtime:
+
+    python3 "$OPEN_ASS/scripts/openass.py" skills install --project-root "$PROJECT_ROOT" --profile design-research --profile design-build --profile design-critique --profile design-domain-review --profile design-motion --profile design-qa
+    python3 "$OPEN_ASS/scripts/openass.py" design doctor --project-root "$PROJECT_ROOT"
+    python3 "$OPEN_ASS/scripts/openass.py" design install-runtime --project-root "$PROJECT_ROOT"
+    python3 "$OPEN_ASS/scripts/openass.py" design doctor --project-root "$PROJECT_ROOT"
+
+The target must be the top level of a Git working tree. The pinned catalog and runtime lock remain in the framework checkout; skills install into PROJECT_ROOT/.agents/skills, and Node packages plus the Python/Chromium runtime install into PROJECT_ROOT/.openass/runtime. Task and evidence paths are resolved against the target project. Parent symlinks, path traversal, and paths outside the selected project are rejected.
+
+The runtime is pinned in OPEN_ASS/integrations/design-runtime.lock.json. npm lifecycle scripts are disabled, the Python environment is local to the target project, and Chromium is downloaded only by the explicit install-runtime command. Node is never installed globally by Open ASS.
 
 For a first Taste gate setup, use:
 
-    python3 scripts/openass.py design taste --target http://localhost:3000 --arm --kind software --category "your product" --primary "Talk to us"
+    python3 "$OPEN_ASS/scripts/openass.py" design taste --project-root "$PROJECT_ROOT" --target http://localhost:3000 --arm --kind software --category "your product" --primary "Talk to us"
 
 For a later finish-gate run, use:
 
-    python3 scripts/openass.py design taste --target http://localhost:3000
+    python3 "$OPEN_ASS/scripts/openass.py" design taste --project-root "$PROJECT_ROOT" --target http://localhost:3000
 
 After the task is approved and the final code commit is checked out, capture:
 
-    python3 scripts/openass.py design capture --url https://your-preview.example --task-id 42
+    python3 "$OPEN_ASS/scripts/openass.py" design capture --project-root "$PROJECT_ROOT" --url https://your-preview.example --task-id 42
 
-The task manifest must already exist at design/tasks/42.json and include the project DESIGN.md and source hashes. The command writes design/evidence/42.json and its screenshots/reports under design/evidence/42/. Validate with:
+The task manifest must already exist at PROJECT_ROOT/design/tasks/42.json and include the project DESIGN.md and source hashes. The command writes PROJECT_ROOT/design/evidence/42.json and its screenshots/reports under PROJECT_ROOT/design/evidence/42/. Validate with:
 
-    python3 scripts/openass.py design task-digest --task design/tasks/42.json --issue 42
-    python3 scripts/openass.py design validate-task --task design/tasks/42.json --issue 42 --require-approved
-    python3 scripts/openass.py design validate-evidence --evidence design/evidence/42.json --require-review
+    python3 "$OPEN_ASS/scripts/openass.py" design task-digest --project-root "$PROJECT_ROOT" --task design/tasks/42.json --issue 42
+    python3 "$OPEN_ASS/scripts/openass.py" design validate-task --project-root "$PROJECT_ROOT" --task design/tasks/42.json --issue 42 --require-approved
+    python3 "$OPEN_ASS/scripts/openass.py" design validate-evidence --project-root "$PROJECT_ROOT" --evidence design/evidence/42.json --require-review
 
 Taste's gate, consistency checker, copy linter and layout checker are installed from pinned source as non-executable files. The gate is invoked manually; Open ASS never auto-installs shell hooks or executes upstream source during skill installation. Refero's live MCP connection is separate and must be verified by the harness. Vercel Web Design Guidelines is pinned with its offline command snapshot; Vercel React Best Practices includes its complete REFERENCE.md and rule files. Both are installed as non-executable data with exact Git blob and local SHA-256 verification.

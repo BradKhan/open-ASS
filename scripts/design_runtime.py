@@ -17,6 +17,30 @@ class RuntimeErrorDetail(RuntimeError):
     pass
 
 
+def resolve_project_root(value=None):
+    candidate = Path(value) if value is not None else Path.cwd()
+    if not candidate.is_absolute():
+        candidate = Path.cwd() / candidate
+    current = Path(candidate.anchor)
+    for part in candidate.parts[1:]:
+        current = current / part
+        if current.is_symlink():
+            raise RuntimeErrorDetail("project root contains a symlink: " + str(current))
+    try:
+        resolved = candidate.resolve(strict=True)
+    except OSError as exc:
+        raise RuntimeErrorDetail("project root does not exist: " + str(candidate)) from exc
+    if not resolved.is_dir():
+        raise RuntimeErrorDetail("project root must be a directory")
+    result = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"], cwd=resolved,
+        capture_output=True, text=True, check=False
+    )
+    if result.returncode or Path(result.stdout.strip()).resolve() != resolved:
+        raise RuntimeErrorDetail("project root must be the top level of a Git working tree")
+    return resolved
+
+
 def load_lock():
     data = json.loads(LOCK.read_text(encoding="utf-8"))
     if data.get("version") != 1:
@@ -38,18 +62,19 @@ def run(command, *, cwd=ROOT, env=None, capture=False):
     return result
 
 
-def repo_path(value, label="runtime path", allow_final_symlink=False):
+def repo_path(value, label="runtime path", allow_final_symlink=False, root=ROOT):
+    root = Path(root).resolve()
     relative = Path(value)
     if relative.is_absolute() or any(part in ("", ".", "..") for part in relative.parts):
         raise RuntimeErrorDetail(label + " must be a confined relative path")
-    path = ROOT / relative
+    path = root / relative
     current = path.parent if allow_final_symlink else path
-    while current != ROOT and current != current.parent:
+    while current != root and current != current.parent:
         if current.is_symlink():
-            raise RuntimeErrorDetail(label + " contains a symlink: " + str(current.relative_to(ROOT)))
+            raise RuntimeErrorDetail(label + " contains a symlink: " + str(current.relative_to(root)))
         current = current.parent
-    if not path.resolve().is_relative_to(ROOT.resolve()):
-        raise RuntimeErrorDetail(label + " escapes the repository")
+    if not path.resolve().is_relative_to(root):
+        raise RuntimeErrorDetail(label + " escapes the selected project")
     return path
 
 
@@ -75,8 +100,8 @@ def npm_executable(lock):
     return npm
 
 
-def venv_python(lock):
-    path = repo_path(lock["python"]["venv"], "Python virtual environment")
+def venv_python(lock, root=ROOT):
+    path = repo_path(lock["python"]["venv"], "Python virtual environment", root=root)
     return path / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
@@ -96,25 +121,25 @@ def package_version(runtime, name):
         return "unreadable"
 
 
-def chromium_path(python):
+def chromium_path(python, root=ROOT):
     code = (
         "from playwright.sync_api import sync_playwright; "
         "p=sync_playwright().start(); "
         "print(p.chromium.executable_path); "
         "p.stop()"
     )
-    result = subprocess.run([str(python), "-c", code], cwd=ROOT, capture_output=True, text=True, check=False)
+    result = subprocess.run([str(python), "-c", code], cwd=root, capture_output=True, text=True, check=False)
     if result.returncode:
         return None, (result.stderr or result.stdout).strip()[:500]
     path = Path(result.stdout.strip())
     return path, None
 
 
-def skill_status():
+def skill_status(project_root=ROOT):
     try:
         from skills import audit, load
         catalog = load(ROOT)
-        installed = set(audit(ROOT))
+        installed = set(audit(project_root, catalog_root=ROOT))
         required_profiles = (
             "design-research", "design-build", "design-critique",
             "design-domain-review", "design-motion", "design-qa",
@@ -130,9 +155,10 @@ def skill_status():
         return False, [], ["skill audit failed: " + str(exc)]
 
 
-def doctor(as_json=False):
+def doctor(as_json=False, project_root=ROOT):
+    project_root = Path(project_root).resolve()
     lock = load_lock()
-    runtime = repo_path(lock["paths"]["runtime"], "design runtime directory")
+    runtime = repo_path(lock["paths"]["runtime"], "design runtime directory", root=project_root)
     checks = []
 
     node = shutil.which("node")
@@ -165,36 +191,36 @@ def doctor(as_json=False):
         actual = package_version(runtime, name)
         checks.append({"name": "npm:" + name, "ok": actual == expected, "expected": expected, "actual": actual or "missing"})
     binaries = {
-        "impeccable": repo_path(lock["paths"]["impeccable"], "Impeccable executable", allow_final_symlink=True),
-        "uipro": repo_path(lock["paths"]["uipro"], "UI/UX Pro Max executable", allow_final_symlink=True),
-        "playwright-cli": repo_path(lock["paths"]["playwright_cli"], "Playwright CLI executable", allow_final_symlink=True),
-        "playwright": repo_path(lock["paths"]["playwright"], "Playwright executable", allow_final_symlink=True),
-        "axe-core": repo_path(lock["paths"]["axe"], "axe-core script"),
+        "impeccable": repo_path(lock["paths"]["impeccable"], "Impeccable executable", allow_final_symlink=True, root=project_root),
+        "uipro": repo_path(lock["paths"]["uipro"], "UI/UX Pro Max executable", allow_final_symlink=True, root=project_root),
+        "playwright-cli": repo_path(lock["paths"]["playwright_cli"], "Playwright CLI executable", allow_final_symlink=True, root=project_root),
+        "playwright": repo_path(lock["paths"]["playwright"], "Playwright executable", allow_final_symlink=True, root=project_root),
+        "axe-core": repo_path(lock["paths"]["axe"], "axe-core script", root=project_root),
     }
     for name, path in binaries.items():
         exists = path.is_file()
-        checks.append({"name": "binary:" + name, "ok": exists, "expected": str(path.relative_to(ROOT)), "actual": "present" if exists else "missing"})
+        checks.append({"name": "binary:" + name, "ok": exists, "expected": str(path.relative_to(project_root)), "actual": "present" if exists else "missing"})
 
-    pyvenv = venv_python(lock)
+    pyvenv = venv_python(lock, root=project_root)
     if pyvenv.is_file():
         result = subprocess.run(
             [str(pyvenv), "-c", "import importlib.metadata as m; print(m.version('playwright'))"],
-            cwd=ROOT, capture_output=True, text=True, check=False
+            cwd=project_root, capture_output=True, text=True, check=False
         )
         actual = result.stdout.strip() if result.returncode == 0 else "missing"
         checks.append({"name": "python:playwright", "ok": actual == lock["python"]["playwright"], "expected": lock["python"]["playwright"], "actual": actual})
-        browser, error = chromium_path(pyvenv)
+        browser, error = chromium_path(pyvenv, root=project_root)
         checks.append({"name": "chromium", "ok": bool(browser and browser.is_file()), "expected": "Playwright-managed Chromium", "actual": str(browser) if browser and browser.is_file() else (error or "not installed")})
     else:
         checks.append({"name": "python:playwright", "ok": False, "expected": lock["python"]["playwright"], "actual": "runtime venv missing"})
         checks.append({"name": "chromium", "ok": False, "expected": "Playwright-managed Chromium", "actual": "runtime venv missing"})
 
-    skills_ok, installed, missing = skill_status()
+    skills_ok, installed, missing = skill_status(project_root)
     checks.append({"name": "skill-bundles", "ok": skills_ok, "expected": "all design profiles installed and hash-audited", "actual": "installed: " + ", ".join(installed) + ("; missing: " + ", ".join(missing) if missing else "")})
-    taste_dir = ROOT / ".agents" / "skills" / lock["taste"]["skill"]
+    taste_dir = project_root / ".agents" / "skills" / lock["taste"]["skill"]
     for key in ("entrypoint", "consistency", "copy_lint", "layout", "performance", "screenshot"):
         path = taste_dir / lock["taste"][key]
-        checks.append({"name": "taste:" + key, "ok": path.is_file(), "expected": str(path.relative_to(ROOT)), "actual": "present" if path.is_file() else "missing"})
+        checks.append({"name": "taste:" + key, "ok": path.is_file(), "expected": str(path.relative_to(project_root)), "actual": "present" if path.is_file() else "missing"})
 
     missing = [item for item in checks if not item["ok"]]
     report = {"status": "ready" if not missing else "incomplete", "checks": checks, "missing": [item["name"] for item in missing]}
@@ -207,7 +233,8 @@ def doctor(as_json=False):
     return 0 if not missing else 1
 
 
-def install_runtime():
+def install_runtime(project_root=ROOT):
+    project_root = Path(project_root).resolve()
     lock = load_lock()
     try:
         node = node_executable(lock)
@@ -217,7 +244,7 @@ def install_runtime():
     if sys.version_info < tuple(int(x) for x in lock["python"]["minimum"].split(".")) + (0,):
         raise RuntimeErrorDetail("Python " + lock["python"]["minimum"] + " or newer is required")
 
-    runtime = repo_path(lock["paths"]["runtime"], "design runtime directory")
+    runtime = repo_path(lock["paths"]["runtime"], "design runtime directory", root=project_root)
     runtime.mkdir(parents=True, exist_ok=True)
     package = {
         "name": "open-ass-design-runtime",
@@ -235,7 +262,7 @@ def install_runtime():
     package_path = runtime / "package.json"
     for protected in (runtime / "node_modules", runtime / "package-lock.json"):
         if protected.is_symlink():
-            raise RuntimeErrorDetail("refusing symlinked runtime installation path: " + str(protected.relative_to(ROOT)))
+            raise RuntimeErrorDetail("refusing symlinked runtime installation path: " + str(protected.relative_to(project_root)))
     if package_path.is_symlink():
         raise RuntimeErrorDetail("runtime package manifest must not be a symlink")
     desired = json.dumps(package, indent=2) + "\n"
@@ -248,18 +275,18 @@ def install_runtime():
         *lock["install"]["npm_flags"],
     ]
     print("Installing pinned npm packages with lifecycle scripts disabled.")
-    run(npm_args)
+    run(npm_args, cwd=project_root)
 
-    pyvenv = venv_python(lock)
+    pyvenv = venv_python(lock, root=project_root)
     if not pyvenv.exists():
         venv.EnvBuilder(with_pip=True).create(pyvenv.parent.parent)
     pip = [str(pyvenv), "-m", "pip", "install", "--disable-pip-version-check", "--no-input",
            "playwright==" + lock["python"]["playwright"], "greenlet==3.2.4", "pyee==13.0.0"]
     print("Installing the pinned Python Playwright package into the local runtime venv.")
-    run(pip)
+    run(pip, cwd=project_root)
     print("Downloading Playwright Chromium. This step runs only because install-runtime was explicitly invoked.")
-    run([str(pyvenv), "-m", "playwright", "install", "chromium"])
-    doctor()
+    run([str(pyvenv), "-m", "playwright", "install", "chromium"], cwd=project_root)
+    doctor(project_root=project_root)
     print("Runtime installation commands completed. Install the pinned skill bundles separately, then rerun design doctor for end-to-end readiness.")
     return 0
 
@@ -269,12 +296,15 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command", required=True)
     doctor_parser = sub.add_parser("doctor", help="report installed tools and missing dependencies")
     doctor_parser.add_argument("--json", action="store_true")
-    sub.add_parser("install-runtime", help="explicitly install pinned isolated design dependencies")
+    doctor_parser.add_argument("--project-root", type=Path, default=None)
+    runtime_parser = sub.add_parser("install-runtime", help="explicitly install pinned isolated design dependencies")
+    runtime_parser.add_argument("--project-root", type=Path, default=None)
     args = parser.parse_args(argv)
     try:
+        target = resolve_project_root(args.project_root)
         if args.command == "doctor":
-            return doctor(args.json)
-        return install_runtime()
+            return doctor(args.json, project_root=target)
+        return install_runtime(project_root=target)
     except (RuntimeErrorDetail, OSError, ValueError) as exc:
         print("design-runtime: " + str(exc), file=sys.stderr)
         return 2

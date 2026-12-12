@@ -30,8 +30,15 @@ def confined_file(root: Path, relative: str) -> Path:
         raise ContextError("private or credential-bearing context path denied")
     if pure.is_absolute() or any(x in (".", "..") for x in relative.split("/")) or ":" in pure.parts[0]:
         raise ContextError("path must be relative and may not traverse directories")
-    parent = root.resolve()
-    target = (parent / relative).resolve()
+    if Path(root).is_symlink():
+        raise ContextError("project root may not be a symlink")
+    parent = Path(root).resolve()
+    target = parent
+    for part in parts:
+        target = target / part
+        if target.is_symlink():
+            raise ContextError("context reference contains a symlink: " + relative)
+    target = target.resolve()
     if not target.is_relative_to(parent):
         raise ContextError("context reference escapes repository: " + relative)
     if any(part in sensitive or part.startswith(".env.") and part != ".env.example"

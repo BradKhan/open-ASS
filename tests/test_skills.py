@@ -198,6 +198,20 @@ class SkillInstallerTests(unittest.TestCase):
         stamp = json.loads((root / ".open-ass-source.json").read_text())
         self.assertEqual(stamp["revision"], "a" * 40)
 
+    def test_installs_into_separate_project_using_framework_catalog(self):
+        self.write_catalog()
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp)
+            result = skills.install(
+                self.catalog["skills"], target, self.fetch, catalog_root=self.root
+            )
+            self.assertEqual(result, ["sample-skill"])
+            self.assertEqual(
+                skills.audit(target, catalog_root=self.root), ["sample-skill"]
+            )
+            self.assertFalse((target / "integrations").exists())
+            self.assertTrue((target / ".agents/skills/sample-skill/SKILL.md").is_file())
+
     def test_complete_bundle_installs_runtime_sources_as_inert_data(self):
         self.catalog["skills"][0]["bundle"] = {"sources": [
             {"directory": "skills/sample-skill",

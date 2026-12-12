@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -349,6 +350,48 @@ def inspect_skill(content, skill_id):
     return True
 
 
+def project_path(root, relative, label):
+    original = Path(root)
+    if original.is_symlink():
+        raise SkillError(label + " project root is a symlink")
+    root = original.resolve()
+    path = Path(relative)
+    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+        raise SkillError(label + " path must be confined to the project")
+    target = root
+    for part in path.parts:
+        target = target / part
+        if target.is_symlink():
+            raise SkillError(label + " path contains a symlink: " + str(target))
+    if not target.resolve().is_relative_to(root):
+        raise SkillError(label + " path escapes the project")
+    return target
+
+
+def resolve_project_root(value):
+    candidate = Path(value)
+    if not candidate.is_absolute():
+        candidate = Path.cwd() / candidate
+    current = Path(candidate.anchor)
+    for part in candidate.parts[1:]:
+        current = current / part
+        if current.is_symlink():
+            raise SkillError("project root contains a symlink: " + str(current))
+    try:
+        resolved = candidate.resolve(strict=True)
+    except OSError as exc:
+        raise SkillError("project root does not exist: " + str(candidate)) from exc
+    if not resolved.is_dir():
+        raise SkillError("project root must be a directory")
+    result = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"], cwd=resolved,
+        capture_output=True, text=True, check=False
+    )
+    if result.returncode or Path(result.stdout.strip()).resolve() != resolved:
+        raise SkillError("project root must be the top level of a Git working tree")
+    return resolved
+
+
 def source_map_matches(bundle, source_path, destination_path):
     """Confirm an installed path is produced by an explicit pinned bundle mapping."""
     for source in bundle.get("sources", []):
@@ -368,12 +411,12 @@ def source_map_matches(bundle, source_path, destination_path):
     return False
 
 
-def audit(root=ROOT):
-    manifest = load(root)
+def audit(root=ROOT, catalog_root=None):
+    """Audit target-project installations against the framework's pinned catalog."""
+    root = Path(root).resolve()
+    manifest = load(catalog_root if catalog_root is not None else root)
     current = {rec["id"]: rec for rec in manifest["skills"]}
-    base = root / ".agents" / "skills"
-    if not base.resolve().is_relative_to(root.resolve()) or base.is_symlink():
-        raise SkillError("skill audit directory escapes repository or is a symlink")
+    base = project_path(root, ".agents/skills", "skill audit")
     results = []
     if not base.exists():
         return results
@@ -440,12 +483,12 @@ def audit(root=ROOT):
     return results
 
 
-def install(records, root=ROOT, fetch=fetch_bytes):
-    dest = root / ".agents" / "skills"
-    if not dest.resolve().is_relative_to(root.resolve()) or dest.is_symlink():
-        raise SkillError("skill install directory escapes repository or is a symlink")
+def install(records, root=ROOT, fetch=fetch_bytes, catalog_root=None):
+    """Install framework-pinned skills into a separate target project."""
+    root = Path(root).resolve()
+    dest = project_path(root, ".agents/skills", "skill install")
     dest.mkdir(parents=True, exist_ok=True)
-    installed = set(audit(root))
+    installed = set(audit(root, catalog_root=catalog_root))
     adopt = set()
     for rec in records:
         target = dest / rec["id"]
@@ -551,28 +594,33 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list")
-    sub.add_parser("check")
-    sub.add_parser("audit")
+    check_parser = sub.add_parser("check")
+    check_parser.add_argument("--project-root", type=Path, default=None)
+    audit_parser = sub.add_parser("audit")
+    audit_parser.add_argument("--project-root", type=Path, default=None)
     for op in ("plan", "install"):
         p = sub.add_parser(op)
         p.add_argument("--profile", action="append", default=[])
         p.add_argument("--skill", action="append", default=[])
+        if op == "install":
+            p.add_argument("--project-root", type=Path, default=None)
     args = parser.parse_args()
     try:
         catalog = load()
+        target = resolve_project_root(args.project_root) if getattr(args, "project_root", None) is not None else ROOT
         if args.cmd == "list":
             for profile, names in catalog["profiles"].items():
                 print(profile + ": " + ", ".join(names))
         elif args.cmd == "check":
-            names = audit()
+            names = audit(target, catalog_root=ROOT)
             print("Catalog valid; " + str(len(names)) + " managed installed skill(s) verified")
         elif args.cmd == "audit":
-            print("Verified installed skills: " + ", ".join(audit()))
+            print("Verified installed skills: " + ", ".join(audit(target, catalog_root=ROOT)))
         elif args.cmd == "plan":
             for rec in selected(catalog, args.profile, args.skill):
                 print(rec["id"] + " <- " + rec["source"] + "@" + rec["revision"][:12] + "/" + rec["directory"])
         elif args.cmd == "install":
-            names = install(selected(catalog, args.profile, args.skill))
+            names = install(selected(catalog, args.profile, args.skill), target, catalog_root=ROOT)
             print("Installed pinned skill bundles as non-executable data; runtime dependencies remain separate: " + ", ".join(names))
     except (SkillError, OSError, KeyError, TypeError, ValueError, json.JSONDecodeError, HTTPError, URLError) as exc:
         print("skills: " + str(exc), file=sys.stderr)
