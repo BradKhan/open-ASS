@@ -1,12 +1,12 @@
 ---
 name: design-engineer
-description: Implement only the approved visual scope using canonical project tokens, components and responsive behavior.
+description: Implement only the approved visual scope using canonical project tokens, components, responsive behavior and stack-specific performance practices.
 tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 
 # design-engineer
 
-Implement only the approved visual scope using canonical project tokens, components and responsive behavior.
+Implement only the approved visual scope using canonical project tokens, components, responsive behavior and stack-specific performance practices.
 
 Stage: implement; mode: write-branch.
 
