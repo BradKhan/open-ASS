@@ -86,8 +86,20 @@ class MCPTests(unittest.TestCase):
     def test_tools_are_read_only_and_well_formed(self):
         tools = mcp_server.dispatch({"jsonrpc":"2.0","id":1,"method":"tools/list"})["result"]["tools"]
         names = {t["name"] for t in tools}
-        self.assertEqual(names, {"openass_context_plan", "openass_agent_plan", "openass_skill_profiles"})
+        self.assertEqual(names, {"openass_context_plan", "openass_agent_plan", "openass_skill_profiles", "openass_efficiency_plan"})
         self.assertTrue(all(t["inputSchema"].get("additionalProperties") is False for t in tools))
+
+    def test_efficiency_plan(self):
+        r = mcp_server.dispatch({"jsonrpc":"2.0","id":5,"method":"tools/call",
+            "params":{"name":"openass_efficiency_plan","arguments":{"role":"engineer","budget_tokens":100000,"working":["examples/task.json"]}}})
+        content = json.loads(r["result"]["content"][0]["text"])
+        self.assertTrue(content["budget"]["within_budget"])
+        self.assertEqual(content["role"], "engineer")
+
+    def test_efficiency_plan_rejects_unknown_arguments(self):
+        r = mcp_server.dispatch({"jsonrpc":"2.0","id":6,"method":"tools/call",
+            "params":{"name":"openass_efficiency_plan","arguments":{"role":"engineer","budget_tokens":1000,"shell":"rm"}}})
+        self.assertIn("error", r)
 
     def test_context_plan(self):
         r = mcp_server.dispatch({"jsonrpc":"2.0","id":2,"method":"tools/call",

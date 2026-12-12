@@ -1,6 +1,6 @@
 # Open ASS evaluation suite — executable, with limits
 
-Run `python3 scripts/openass.py bench plan` or `bench self-test`. The manifest `evaluations/tasks.json` includes **18 independent coding problems** (text, data, logic, money arithmetic, path/credential safety) and at least 54 acceptance cases. The agent workspace receives only `solution.py`, `TASK.md` and optional Open ASS guidance; acceptance inputs and expected answers stay in the controller. The evaluation script validates actual runnable Python outputs rather than accepting agent narratives.
+Run `python3 scripts/openass.py bench plan` or `bench self-test`. Use `python3 scripts/openass.py efficiency report` to aggregate provider-reported usage and local supervisor attempts; estimates and unknown costs remain separate. The manifest `evaluations/tasks.json` includes **18 independent coding problems** (text, data, logic, money arithmetic, path/credential safety) and at least 54 acceptance cases. The agent workspace receives only `solution.py`, `TASK.md` and optional Open ASS guidance; acceptance inputs and expected answers stay in the controller. The evaluation script validates actual runnable Python outputs rather than accepting agent narratives.
 
 ```bash
 python3 scripts/openass.py bench plan

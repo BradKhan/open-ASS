@@ -12,6 +12,7 @@ Open ASS provides a model- and harness-neutral engineering control plane in a Gi
 python3 scripts/openass.py design validate-task --task design/tasks/42.json --issue 42 --require-approved
 python3 scripts/openass.py design validate-evidence --evidence design/evidence/42.json --require-review | Hashes, screenshot dimensions, viewport coverage, overflow, broken images, serious/critical axe findings and visual review record |
 | Context | python3 scripts/openass.py context plan implement --working examples/task.json | Selected in-repository paths and exact SHA-256 hashes |
+| Efficiency | python3 scripts/openass.py efficiency plan engineer --budget-tokens 12000 | Role-specific context measurement, optional exact local tokenizer, provider usage contract and run report |
 | Specialist handoffs | python3 scripts/openass.py agents plan designer | Role, stage, capabilities, installed skills and scoped context |
 | Skills | python3 scripts/openass.py skills install --profile design-research | Pinned, explicit source bundles; no installation-time execution |
 | Read-only MCP | python3 scripts/openass.py mcp serve | Role, context and skill metadata |
@@ -30,6 +31,10 @@ python3 scripts/openass.py design validate-evidence --evidence design/evidence/4
 7. Capture at 320, 390, 768, 1024 and 1440 CSS pixels. Fix defects and recapture after the final visual change.
 8. Add the manifest and artifacts under design/evidence/<issue>/. Set tested_sha to the exact implementation commit rendered.
 9. The PR gate verifies that only task/evidence files changed after tested_sha, checks source hashes against that commit, verifies the owner approval comment, and requires a separate approving GitHub reviewer on the current PR head. The approving review must contain VISUAL REVIEW: PASS.
+
+## Efficiency
+
+Use python3 scripts/openass.py efficiency plan <role> --budget-tokens N before assembling large context. The read-only MCP server exposes the same operation as openass_efficiency_plan. Record external provider or Cloudflare AI Gateway usage with efficiency record, and aggregate it with local supervisor attempts using efficiency report. See docs/efficiency.md for measurement semantics, provider adapters and limits.
 
 ## Development and PR safety
 

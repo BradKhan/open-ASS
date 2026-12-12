@@ -49,6 +49,14 @@ Taste's finish gate is invoked manually. Open ASS does not install Claude, Codex
 
 The installer uses the Git Trees API to resolve pinned bundle globs, then downloads each selected file from a raw Git host and verifies its Git blob SHA. Set `GITHUB_TOKEN` (read-only repository contents scope) or `GH_TOKEN` when running against many upstream repositories to avoid unauthenticated GitHub API rate limits. The token is sent only to `api.github.com`, never to raw content hosts. GitHub Actions passes its read-only job token to the pinned-source smoke test. A token is optional for local use while the public API rate limit is available.
 
+## Context efficiency
+
+The native efficient-context skill at .agents/skills/efficient-context/SKILL.md documents context selection, tool discovery, cache discipline and safe compaction. It is available locally and should be loaded only when planning a large task or optimizing context. The executable Open ASS efficiency planner does not require this skill to be installed.
+
+Do not preload every profile. Use ICM stage routing, then add one responsibility-specific skill only when it provides a distinct capability. Stable shared instructions should precede changing task data to preserve prompt-cache reuse. The skill is guidance, not an automatic runtime or a substitute for measured provider usage.
+
+The legacy openai/skills repository is deprecated and is not a source in the current pinned catalog. Open ASS does not copy or redistribute its contents. Continue to use provider-neutral Agent Skills contracts and reviewed, pinned upstream sources.
+
 ## Cross-harness metadata
 
 Upstream skills are preserved byte-for-byte with their original commit, Git blob, and local SHA-256 receipts. Some upstream projects include harness-specific frontmatter extensions such as Claude Code `hooks` or `disable-model-invocation`. These fields are retained in the source snapshot and are not treated as portable Agent Skills metadata.

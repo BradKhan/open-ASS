@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = {"verify": "verify.py", "init": "init_project.py",
-           "context": "context.py", "agents": "agents.py", "skills": "skills.py",
+           "context": "context.py", "efficiency": "efficiency.py", "agents": "agents.py", "skills": "skills.py",
            "pr-check": "pr_gate.py", "security": "security_baseline.py",
            "attest": "attest.py", "bootstrap": "project_setup.py", "role-sync": "role_sync.py", "task": "lifecycle.py", "harness": "harness.py", "quality": "product_quality.py", "design": "design.py", "evaluate": "adversarial_eval.py", "browser": "browser_probe.py", "readiness": "readiness.py", "run": "supervisor.py", "github-admin": "github_admin.py", "harness-check": "harness_compat.py", "live-smoke": "live_smoke.py", "dispatch": "dispatch.py", "activate": "activation.py", "bench": "eval_suite.py"}
 
@@ -52,10 +52,8 @@ def main():
             return run(SCRIPTS[args.command], rest)
         if args.command == "doctor":
             result = run("doctor.py")
-            for name in ("agents.py", "skills.py", "context.py", "security_baseline.py", "design.py"):
-                args = ["check"] if name != "security_baseline.py" else []
-                if name == "design.py":
-                    args = ["check"]
+            for name in ("agents.py", "skills.py", "context.py", "security_baseline.py", "design.py", "efficiency.py"):
+                args = [] if name == "security_baseline.py" else ["check"]
                 result = max(result, run(name, args))
             # The design runtime is optional. Its dedicated doctor reports missing
             # dependencies without making the general framework doctor fail.
