@@ -51,7 +51,7 @@ The installer uses the Git Trees API to resolve pinned bundle globs, then downlo
 
 ## Context efficiency
 
-The native efficient-context skill at .agents/skills/efficient-context/SKILL.md documents context selection, tool discovery, cache discipline and safe compaction. It is available locally and should be loaded only when planning a large task or optimizing context. The executable Open ASS efficiency planner does not require this skill to be installed.
+The first-party efficient-context skill is pinned in the efficiency profile and included in the core profile. Install and verify it with `python3 scripts/openass.py skills install --profile efficiency` followed by `python3 scripts/openass.py skills audit`. Implementation-role activation requests it automatically when its provenance receipt is valid. It documents context selection, tool discovery, cache discipline and safe compaction. The executable Open ASS efficiency planner does not require this skill to be installed.
 
 Do not preload every profile. Use ICM stage routing, then add one responsibility-specific skill only when it provides a distinct capability. Stable shared instructions should precede changing task data to preserve prompt-cache reuse. The skill is guidance, not an automatic runtime or a substitute for measured provider usage.
 
