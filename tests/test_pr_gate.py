@@ -106,6 +106,7 @@ class VisualEvidenceGateTests(unittest.TestCase):
         git(self.root, "add", ".")
         git(self.root, "commit", "-qm", "approved design task")
         self.tested_sha = git(self.root, "rev-parse", "HEAD")
+        self.task_commit_sha = self.tested_sha
 
         (self.root / "design/evidence/42").mkdir(parents=True)
         source_url = "https://preview.example.test/"
@@ -211,6 +212,8 @@ class VisualEvidenceGateTests(unittest.TestCase):
         raise AssertionError("unexpected GitHub API path: " + path)
 
     def _set_delegated_authorization(self, agent="agent-bot", delegated_by="project-owner"):
+        artifact_payloads = {item["path"]: (self.root / item["path"]).read_bytes() for item in self.evidence["artifacts"]}
+        git(self.root, "reset", "--hard", self.task_commit_sha)
         task_path = self.root / "design/tasks/42.json"
         task = json.loads(task_path.read_text())
         self.reference = "https://github.com/example-org/example-project/issues/42#issuecomment-54321"
@@ -229,6 +232,10 @@ class VisualEvidenceGateTests(unittest.TestCase):
         self.tested_sha = git(self.root, "rev-parse", "HEAD")
         self.evidence["head_sha"] = self.tested_sha
         self.evidence["review"]["reviewed_sha"] = self.tested_sha
+        for relative, payload in artifact_payloads.items():
+            destination = self.root / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(payload)
         (self.root / "design/evidence/42.json").write_text(json.dumps(self.evidence, indent=2) + "\n")
         git(self.root, "add", "design/evidence/42.json")
         git(self.root, "commit", "-qm", "refresh exact-source evidence after authorization")
