@@ -218,6 +218,8 @@ def verify_owner_approval(repo, issue_number, task, tested_sha):
         raise GateError("owner approval comment URL does not match the task manifest")
     if comment.get("user", {}).get("login", "").lower() != approver:
         raise GateError("owner approval author does not match the task manifest")
+    if comment.get("user", {}).get("type") != "User":
+        raise GateError("owner approval must be authored by a human GitHub user")
     task_hash = approval.get("task_sha256", "")
     if not SHA64.fullmatch(str(task_hash)):
         raise GateError("approved task does not contain a valid immutable content digest")
@@ -252,7 +254,8 @@ def verify_current_head_review(repo, pull_number, head_sha, author, required_rev
     for login, review in latest.items():
         if login == author.lower():
             continue
-        if review.get("state") == "APPROVED" and review.get("commit_id") == head_sha:
+        if (review.get("state") == "APPROVED" and review.get("commit_id") == head_sha
+                and review.get("user", {}).get("type") == "User"):
             submitted = _timestamp(review.get("submitted_at"))
             if submitted >= head_time:
                 approved.append(login)
