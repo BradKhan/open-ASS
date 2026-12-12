@@ -223,13 +223,13 @@ class VisualEvidenceGateTests(unittest.TestCase):
             "approved_at": "2026-12-11T10:00:00Z",
             "task_sha256": quality.design_task_digest(task),
         }
-        task_path.write_text(json.dumps(task, indent=2) + "\\n")
+        task_path.write_text(json.dumps(task, indent=2) + "\n")
         git(self.root, "add", "design/tasks/42.json")
         git(self.root, "commit", "-qm", "record delegated task authorization")
         self.tested_sha = git(self.root, "rev-parse", "HEAD")
         self.evidence["head_sha"] = self.tested_sha
         self.evidence["review"]["reviewed_sha"] = self.tested_sha
-        (self.root / "design/evidence/42.json").write_text(json.dumps(self.evidence, indent=2) + "\\n")
+        (self.root / "design/evidence/42.json").write_text(json.dumps(self.evidence, indent=2) + "\n")
         git(self.root, "add", "design/evidence/42.json")
         git(self.root, "commit", "-qm", "refresh exact-source evidence after authorization")
         self.head_sha = git(self.root, "rev-parse", "HEAD")
@@ -239,9 +239,9 @@ class VisualEvidenceGateTests(unittest.TestCase):
             "user": {"login": agent, "type": "User"},
             "issue_url": "https://api.github.com/repos/example-org/example-project/issues/42",
             "body": (
-                "Delegated task authorization recorded by the agent.\\n"
-                "DELEGATED DESIGN AUTHORIZATION " + task["approval"]["task_sha256"] + "\\n"
-                "DELEGATED BY @" + delegated_by + "\\n"
+                "Delegated task authorization recorded by the agent.\n"
+                "DELEGATED DESIGN AUTHORIZATION " + task["approval"]["task_sha256"] + "\n"
+                "DELEGATED BY @" + delegated_by + "\n"
                 "Based on explicit owner instruction in the active ChatGPT conversation."
             ),
             "created_at": "2026-12-11T10:00:00Z",

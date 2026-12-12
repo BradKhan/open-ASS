@@ -244,7 +244,7 @@ def verify_task_authorization(repo, issue_number, task, tested_sha):
         if user.get("type") != "User":
             raise GateError("owner approval must be authored by a human GitHub user")
         authorization_line = re.compile(
-            r"(?im)^\\s*APPROVE DESIGN TASK\\s+" + re.escape(task_hash) + r"\\s*$"
+            r"(?im)^\s*APPROVE DESIGN TASK\s+" + re.escape(task_hash) + r"\s*$"
         )
         if not authorization_line.search(body):
             raise GateError("owner approval comment must approve the exact task digest")
@@ -252,10 +252,10 @@ def verify_task_authorization(repo, issue_number, task, tested_sha):
         if user.get("type") not in ("User", "Bot"):
             raise GateError("delegated authorization must be recorded by an allowlisted agent identity")
         authorization_line = re.compile(
-            r"(?im)^\\s*DELEGATED DESIGN AUTHORIZATION\\s+" + re.escape(task_hash) + r"\\s*$"
+            r"(?im)^\s*DELEGATED DESIGN AUTHORIZATION\s+" + re.escape(task_hash) + r"\s*$"
         )
         delegated_line = re.compile(
-            r"(?im)^\\s*DELEGATED BY\\s+@?" + re.escape(delegated_by) + r"\\s*$"
+            r"(?im)^\s*DELEGATED BY\s+@?" + re.escape(delegated_by) + r"\s*$"
         )
         if not authorization_line.search(body):
             raise GateError("delegated authorization comment must contain the exact task digest")

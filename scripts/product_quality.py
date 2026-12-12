@@ -207,7 +207,7 @@ def validate_design_task(document, expected_issue=None, require_approved=False, 
             raise QualityError("approved design task missing task_sha256")
         if task_sha != design_task_digest(document):
             raise QualityError("approved design task digest does not match its immutable scope")
-        if not re.fullmatch(r"https://github\\.com/[^/]+/[^/]+/issues/[1-9][0-9]*#issuecomment-[0-9]+", approval["reference"]):
+        if not re.fullmatch(r"https://github\.com/[^/]+/[^/]+/issues/[1-9][0-9]*#issuecomment-[0-9]+", approval["reference"]):
             raise QualityError("task authorization must reference an exact GitHub issue comment")
         try:
             approved_at = datetime.fromisoformat(approval["approved_at"].replace("Z", "+00:00"))

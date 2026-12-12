@@ -133,7 +133,7 @@ def authorize_task(args):
         raise DesignError("delegated agent and delegating owner must be distinct identities")
     issue_repo, issue_number = document["canonical_issue"].split("#", 1)
     expected_prefix = "https://github.com/" + issue_repo + "/issues/" + issue_number + "#issuecomment-"
-    if not re.fullmatch(r"https://github\\.com/[^/]+/[^/]+/issues/[1-9][0-9]*#issuecomment-[0-9]+", args.reference):
+    if not re.fullmatch(r"https://github\.com/[^/]+/[^/]+/issues/[1-9][0-9]*#issuecomment-[0-9]+", args.reference):
         raise DesignError("authorization reference must be an exact GitHub issue comment URL")
     if not args.reference.startswith(expected_prefix):
         raise DesignError("authorization comment must belong to the task's canonical issue")
@@ -155,7 +155,7 @@ def authorize_task(args):
         "task_sha256": digest,
     }
     path = checked_path(args.task)
-    path.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    path.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     result = product_quality.validate_design_task(
         document, root=ROOT, expected_issue=args.issue, require_approved=True
     )

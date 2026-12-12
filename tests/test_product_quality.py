@@ -159,7 +159,7 @@ class QualityTests(unittest.TestCase):
     def test_delegated_task_authorization_is_valid_and_names_delegating_owner(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            design = b"# Project design authority\\n"
+            design = b"# Project design authority\n"
             (root / "DESIGN.md").write_bytes(design)
             document = {
                 "version": 1,
