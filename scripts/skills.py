@@ -6,6 +6,7 @@ Every file is Git-blob and SHA-256 verified, written non-executable, and never r
 Existing or modified skill folders are not overwritten.
 """
 import argparse
+import base64
 import fnmatch
 import hashlib
 import json
