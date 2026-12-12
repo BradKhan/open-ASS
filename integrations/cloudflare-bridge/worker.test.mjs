@@ -67,3 +67,40 @@ test("stateless MCP discovery, receipt parity and negative controls",async()=>{
  assert.equal((await rpc({...msg,padding:"x".repeat(9000)})).status,400);
  assert.equal((await worker.fetch(new Request(endpoint,{headers}),env)).status,405);
 });
+
+test("native program reads real file and preserves deterministic receipt",async()=>{
+ const {nativeProgram}=await import("./stage-check.mjs");
+ const fs=await import("node:fs/promises"),os=await import("node:os"),path=await import("node:path");
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"openass-native-"));
+ try{
+  const file=path.join(dir,"stage.md");await fs.writeFile(file,snapshot.source);
+  const module=await import("data:text/javascript;base64,"+Buffer.from(nativeProgram).toString("base64"));
+  const result=await module.default({path:file}),expected=await run("check");
+  for(const key of ["status","bytes","sha256","lineCount","exit"])assert.equal(result[key],expected[key]);
+  await fs.writeFile(file,"wrong");
+  assert.equal((await module.default({path:file})).exit,1);
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+test("native adapter rejects corrupted fixture and forged or failed execution",async()=>{
+ const {verifyNative}=await import("./native-adapter.mjs");
+ const {checkStage}=await import("./stage-check.mjs");
+ const actual=await checkStage(snapshot.source);
+ const fake=(source,value=actual,status="completed")=>({
+  fs:{mkdir:async()=>{},readFile:async()=>source},
+  runtime:{exec:async()=>({result:async()=>({status,exitCode:status==="completed"?0:1,sync:{status:"complete"},value})})}
+ });
+ assert.deepEqual(await verifyNative(fake(snapshot.source)),await run("check"));
+ await assert.rejects(()=>verifyNative(fake("corrupt")),/immutable fixture mismatch/);
+ await assert.rejects(()=>verifyNative(fake(snapshot.source,{...actual,sha256:"wrong"})),/native receipt mismatch/);
+ await assert.rejects(()=>verifyNative(fake(snapshot.source,actual,"failed")),/native execution failed/);
+});
+test("native dispatch cannot bypass bridge authorization or revision checks",async()=>{
+ const {handleRequest}=await import("./worker.mjs");
+ let calls=0;
+ const execute=async op=>{calls++;return run(op);};
+ assert.equal((await handleRequest(new Request(url),env,execute)).status,401);
+ assert.equal((await handleRequest(new Request(url.replace(snapshot.revision,"0".repeat(40)),{headers:{Authorization:"Bearer "+token}}),env,execute)).status,409);
+ assert.equal(calls,0);
+ assert.equal((await handleRequest(new Request(url,{headers:{Authorization:"Bearer "+token}}),env,execute)).status,200);
+ assert.equal(calls,1);
+});
