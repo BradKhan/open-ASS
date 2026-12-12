@@ -121,10 +121,36 @@ class EfficiencyTests(unittest.TestCase):
             self.assertEqual(overall["cache_read_input_tokens"], 50)
             self.assertAlmostEqual(overall["cache_read_rate"], 50 / 300, places=4)
             self.assertEqual(overall["accepted"], 1)
+            self.assertEqual(overall["accepted_tasks"],1)
+            self.assertEqual(overall["acceptance_observations"],2)
             self.assertEqual(overall["api_calls"],3)
             self.assertEqual(overall["usage_coverage"],{"cli-reported":1})
+            self.assertEqual(overall["tokens_per_accepted_task"],120)
+            self.assertEqual(overall["runs_per_accepted_task"],1)
+            self.assertAlmostEqual(overall["provider_reported_cost_usd_per_accepted_task"],0.02)
             self.assertAlmostEqual(overall["provider_reported_cost_usd"], 0.02)
             self.assertEqual(overall["runs_with_unknown_cost"], 1)
+
+    def test_accepted_task_metrics_include_retries_without_counting_attempts_as_tasks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            ledger=Path("retries.jsonl")
+            rows=[
+                efficiency.make_record("openai","m",100,10,accepted=True,
+                    status="failed",task_id="task-one",run_id="task-one:1"),
+                efficiency.make_record("openai","m",200,20,accepted=True,
+                    status="completed",task_id="task-one",run_id="task-one:2"),
+                efficiency.make_record("openai","m",500,50,accepted=False,
+                    status="failed",task_id="task-two",run_id="task-two:1")
+            ]
+            for row in rows:
+                efficiency.append_record(row,ledger,root)
+            result=efficiency.report(ledger,Path("missing.sqlite3"),True,False,root)["overall"]
+            self.assertEqual(result["accepted"],1)
+            self.assertEqual(result["acceptance_observations"],2)
+            self.assertEqual(result["tokens_per_accepted_task"],330)
+            self.assertEqual(result["runs_per_accepted_task"],2)
+            self.assertEqual(result["rework_attempts_on_accepted_tasks"],1)
 
     def test_schema_accepts_normalized_record(self):
         import jsonschema
