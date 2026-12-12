@@ -62,6 +62,15 @@ class EfficiencyTests(unittest.TestCase):
         with self.assertRaisesRegex(efficiency.EfficiencyError, "cache token counts"):
             efficiency.validate_record(record)
 
+    def test_usage_record_preserves_api_calls_and_coverage(self):
+        record = efficiency.make_record(
+            "openrouter","openai/gpt-5.5",100,20,api_calls=4,
+            usage_source="hermes-usage-file",usage_coverage="main-plus-auxiliary")
+        self.assertEqual(record["run"]["api_calls"],4)
+        self.assertEqual(record["attributes"]["openass.usage.source"],"hermes-usage-file")
+        self.assertEqual(record["attributes"]["openass.usage.coverage"],"main-plus-auxiliary")
+        self.assertEqual(efficiency.validate_record(record),record)
+
     def test_usage_record_rejects_reasoning_above_output(self):
         with self.assertRaisesRegex(efficiency.EfficiencyError, "reasoning tokens"):
             efficiency.make_record("openai", "test", 10, 2, reasoning_output_tokens=3)
@@ -99,7 +108,8 @@ class EfficiencyTests(unittest.TestCase):
             rows = [
                 efficiency.make_record("openai", "model-a", 100, 20,
                     cache_read_input_tokens=50, cost_usd=0.02, cost_source="provider",
-                    accepted=True, duration_ms=1000, mode="openass", run_id="one"),
+                    accepted=True, duration_ms=1000, mode="openass", run_id="one",
+                    api_calls=3, usage_source="provider", usage_coverage="cli-reported"),
                 efficiency.make_record("openai", "model-a", 200, 10,
                     accepted=False, duration_ms=2000, mode="openass", run_id="two")
             ]
@@ -111,6 +121,8 @@ class EfficiencyTests(unittest.TestCase):
             self.assertEqual(overall["cache_read_input_tokens"], 50)
             self.assertAlmostEqual(overall["cache_read_rate"], 50 / 300, places=4)
             self.assertEqual(overall["accepted"], 1)
+            self.assertEqual(overall["api_calls"],3)
+            self.assertEqual(overall["usage_coverage"],{"cli-reported":1})
             self.assertAlmostEqual(overall["provider_reported_cost_usd"], 0.02)
             self.assertEqual(overall["runs_with_unknown_cost"], 1)
 
