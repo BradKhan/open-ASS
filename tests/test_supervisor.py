@@ -109,6 +109,8 @@ class SupervisorTests(unittest.TestCase):
                          root=ROOT,reserve_cents=50,execute=True,ack_unmetered=True)
         self.assertEqual(r["status"],"verifying")
         self.assertEqual(r["exit_code"],0)
+        self.assertRegex(r["context_bundle_sha256"], r"^[a-f0-9]{64}$")
+        self.assertGreater(r["estimated_context_tokens"], 0)
         self.assertIn("stdout_sha256",r)
         self.assertNotIn("stdout",r)
         actual=lifecycle.show(self.db,self.task)
@@ -182,6 +184,19 @@ class SupervisorTests(unittest.TestCase):
             self.assertEqual(usage["tokens"], {"input":150,"output":25,"total":175,"cache_read":80,"cache_write":0,"reasoning":4})
             self.assertEqual(usage["turns"], 2)
             self.assertEqual(usage["tool_calls"], 1)
+
+    def test_codex_usage_includes_early_turns_after_long_event_history(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "codex-long.jsonl"
+            events = [
+                {"type":"turn.completed","usage":{"input_tokens":123,"cached_input_tokens":80,"output_tokens":9}}
+            ]
+            events.extend({"type":"item.started","item":{"type":"reasoning","index":i}} for i in range(225))
+            path.write_text("\n".join(json.dumps(event) for event in events) + "\n")
+            usage = supervisor.usage_from_output(path, "codex")
+            self.assertEqual(usage["turns"], 1)
+            self.assertEqual(usage["tokens"]["input"], 123)
+            self.assertEqual(usage["tokens"]["cache_read"], 80)
 
     def test_claude_usage_adds_cached_tokens_to_input_total(self):
         with tempfile.TemporaryDirectory() as folder:
