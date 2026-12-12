@@ -316,18 +316,31 @@ def _attempt_records(db_path=DEFAULT_DB, root=ROOT):
         return []
     if target.is_symlink():
         raise EfficiencyError("task database may not be a symlink")
-    uri = "file:" + str(target) + "?mode=ro"
+    uri = target.as_uri() + "?mode=ro"
+    db = None
     try:
         db = sqlite3.connect(uri, uri=True, timeout=5)
         db.row_factory = sqlite3.Row
         tables = {row["name"] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if "attempts" not in tables:
-            db.close()
             return []
-        rows = db.execute("SELECT task,revision,harness,heartbeat,status,result_json FROM attempts ORDER BY task,revision").fetchall()
-        db.close()
+        if "tasks" in tables:
+            query = (
+                "SELECT a.task,a.revision,a.harness,a.heartbeat,a.status,a.result_json,"
+                "t.state AS task_state FROM attempts a LEFT JOIN tasks t ON t.id=a.task "
+                "ORDER BY a.task,a.revision"
+            )
+        else:
+            query = (
+                "SELECT task,revision,harness,heartbeat,status,result_json,NULL AS task_state "
+                "FROM attempts ORDER BY task,revision"
+            )
+        rows = db.execute(query).fetchall()
     except sqlite3.Error as exc:
         raise EfficiencyError("cannot read task usage database: " + str(exc)) from exc
+    finally:
+        if db is not None:
+            db.close()
     records = []
     for row in rows:
         try:
@@ -349,12 +362,15 @@ def _attempt_records(db_path=DEFAULT_DB, root=ROOT):
         else:
             amount, source = None, "unknown"
         stamp = dt.datetime.fromtimestamp(row["heartbeat"], dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+        task_state = row["task_state"]
+        accepted = True if task_state == "accepted" else (
+            False if task_state in ("failed", "cancelled") else None)
         record = make_record(
             provider, model, tokens["input"], tokens["output"],
             tokens.get("cache_read", 0), tokens.get("cache_write", 0), tokens.get("reasoning", 0),
             amount, source, "completed" if row["status"] == "verifying" else
             ("cancelled" if row["status"] == "cancelled" else "failed"),
-            None, result.get("duration_ms"), row["task"], harness, "openass",
+            accepted, result.get("duration_ms"), row["task"], harness, "openass",
             str(row["task"]) + ":" + str(row["revision"]), result.get("tool_calls"),
             None, result.get("context_bundle_sha256"), result.get("estimated_context_tokens"), stamp,
             api_calls=result.get("api_calls"), usage_source=result.get("usage_source"),
@@ -372,16 +388,52 @@ def _stats(records):
     known_costs = [x["cost"]["amount"] for x in records if x["cost"]["amount"] is not None]
     provider_costs = [x["cost"]["amount"] for x in records if x["cost"]["source"] in ("provider", "gateway")]
     estimated_costs = [x["cost"]["amount"] for x in records if x["cost"]["source"] == "estimated"]
-    accepted = [x["run"]["accepted"] for x in records if x["run"]["accepted"] is not None]
     durations = [x["run"]["duration_ms"] for x in records if x["run"]["duration_ms"] is not None]
+
+    # Acceptance is a task outcome, not an attempt outcome. A task may consume
+    # several attempts before it is accepted; count its total cost and tokens once.
+    outcomes = {}
+    for record in records:
+        run = record["run"]
+        accepted = run.get("accepted")
+        if accepted is None:
+            continue
+        key = run.get("task_id") or run["id"]
+        stamp = record.get("timestamp", "")
+        if key not in outcomes or stamp >= outcomes[key][0]:
+            outcomes[key] = (stamp, accepted)
+    accepted_keys = {key for key, (_, accepted) in outcomes.items() if accepted is True}
+    accepted_records = [
+        record for record in records
+        if (record["run"].get("task_id") or record["run"]["id"]) in accepted_keys
+    ]
+    accepted_count = len(accepted_keys)
+    accepted_provider_costs = [
+        record["cost"]["amount"] for record in accepted_records
+        if record["cost"]["source"] in ("provider", "gateway") and record["cost"]["amount"] is not None
+    ]
+    accepted_estimated_costs = [
+        record["cost"]["amount"] for record in accepted_records
+        if record["cost"]["source"] == "estimated" and record["cost"]["amount"] is not None
+    ]
+    accepted_durations = [
+        record["run"]["duration_ms"] for record in accepted_records
+        if record["run"]["duration_ms"] is not None
+    ]
+    accepted_tokens = sum(
+        record["attributes"].get(ATTRIBUTE_INPUT, 0) +
+        record["attributes"].get(ATTRIBUTE_OUTPUT, 0)
+        for record in accepted_records
+    )
     return {
         "runs": len(records),
         "completed": sum(x["run"]["status"] == "completed" for x in records),
         "failed": sum(x["run"]["status"] == "failed" for x in records),
         "cancelled": sum(x["run"]["status"] == "cancelled" for x in records),
-        "accepted": sum(x is True for x in accepted),
-        "acceptance_observations": len(accepted),
-        "acceptance_rate": round(sum(x is True for x in accepted) / len(accepted), 4) if accepted else None,
+        "accepted": accepted_count,
+        "accepted_tasks": accepted_count,
+        "acceptance_observations": len(outcomes),
+        "acceptance_rate": round(accepted_count / len(outcomes), 4) if outcomes else None,
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
         "total_tokens": input_tokens + output_tokens,
@@ -405,8 +457,20 @@ def _stats(records):
             for coverage in {x["attributes"].get(ATTRIBUTE_USAGE_COVERAGE) for x in records}
             if coverage is not None
         }.items())),
-        "tokens_per_accepted_run": round((input_tokens + output_tokens) / sum(x is True for x in accepted), 1)
-            if any(x is True for x in accepted) else None
+        "tokens_per_accepted_task": round(accepted_tokens / accepted_count, 1) if accepted_count else None,
+        "provider_reported_cost_usd_per_accepted_task": (
+            round(sum(accepted_provider_costs) / accepted_count, 6)
+            if accepted_count and accepted_provider_costs else None),
+        "estimated_cost_usd_per_accepted_task": (
+            round(sum(accepted_estimated_costs) / accepted_count, 6)
+            if accepted_count and accepted_estimated_costs else None),
+        "elapsed_ms_per_accepted_task": (
+            round(sum(accepted_durations) / accepted_count, 1)
+            if accepted_count and accepted_durations else None),
+        "runs_per_accepted_task": (
+            round(len(accepted_records) / accepted_count, 2) if accepted_count else None),
+        "rework_attempts_on_accepted_tasks": sum(
+            record["run"]["status"] in ("failed", "cancelled") for record in accepted_records),
     }
 
 
