@@ -109,7 +109,8 @@ class SkillCatalogTests(unittest.TestCase):
     def test_design_profiles_route_by_responsibility(self):
         catalog = skills.load()
         self.assertEqual(set(catalog["profiles"]["design-research"]), {"refero-design", "ui-ux-pro-max"})
-        self.assertIn("design-taste-frontend", catalog["profiles"]["design-build"])\n        self.assertIn("vercel-react-best-practices", catalog["profiles"]["design-build"])
+        self.assertIn("design-taste-frontend", catalog["profiles"]["design-build"])
+        self.assertIn("vercel-react-best-practices", catalog["profiles"]["design-build"])
         self.assertIn("impeccable", catalog["profiles"]["design-critique"])
         self.assertIn("better-accessibility", catalog["profiles"]["design-domain-review"])
         self.assertIn("playwright-cli", catalog["profiles"]["design-qa"])
