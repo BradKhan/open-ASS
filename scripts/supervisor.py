@@ -46,24 +46,32 @@ def _usd_cents(value):
     return None
 
 
-def usage_from_output(path, runtime):
-    """Normalize native Codex, Claude Code and Hermes usage without inventing missing fields."""
+def usage_from_output(path, runtime, usage_file=None):
+    """Normalize native CLI usage without inventing missing fields or losing long sessions."""
     if not path.is_file() or path.stat().st_size > MAX_OUTPUT_BYTES:
         return {"provider_cost_cents": None}
-    events = []
     try:
-        # The supervisor already enforces a 5 MB output cap. Parse every bounded
-        # event so early completed turns are not silently lost in long sessions.
-        with path.open("r", encoding="utf-8") as stream:
-            for line in stream:
-                try:
-                    value = json.loads(line)
-                except ValueError:
-                    continue
-                if isinstance(value, dict):
-                    events.append(value)
+        raw = path.read_text(encoding="utf-8")
     except (UnicodeError, OSError):
         return {"provider_cost_cents": None}
+    events = []
+    # Claude Code's --output-format json may be a pretty-printed single object.
+    if runtime == "claude":
+        try:
+            document = json.loads(raw)
+        except ValueError:
+            document = None
+        if isinstance(document, dict):
+            events = [document]
+    if not events:
+        for line in raw.splitlines():
+            try:
+                value = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(value, dict):
+                events.append(value)
+
     result = {"provider_cost_cents": None}
     if runtime == "codex":
         turns = [x.get("usage", {}) for x in events
@@ -77,7 +85,8 @@ def usage_from_output(path, runtime):
                           tokens={"input": input_tokens, "output": output_tokens,
                                   "total": input_tokens + output_tokens, "cache_read": cache_read,
                                   "cache_write": 0, "reasoning": reasoning},
-                          usage_source="codex-turn-completed")
+                          usage_source="codex-turn-completed",
+                          usage_coverage="codex-cli-reported")
         result["tool_calls"] = sum(
             1 for x in events if x.get("type") == "item.started" and
             isinstance(x.get("item"), dict) and
@@ -86,6 +95,47 @@ def usage_from_output(path, runtime):
 
     if runtime == "hermes":
         found = next((x for x in reversed(events) if x.get("type") == "result"), None)
+        if usage_file is not None:
+            try:
+                usage_path = Path(usage_file)
+                if usage_path.is_file() and usage_path.stat().st_size <= 1_000_000:
+                    report = json.loads(usage_path.read_text(encoding="utf-8"))
+                else:
+                    report = None
+            except (OSError, UnicodeError, ValueError):
+                report = None
+            if isinstance(report, dict) and (
+                "input_tokens" in report or "output_tokens" in report
+            ):
+                auxiliary = report.get("auxiliary")
+                if not isinstance(auxiliary, dict):
+                    auxiliary = {}
+                total = report.get("total_including_auxiliary")
+                if not isinstance(total, dict):
+                    total = {}
+                input_tokens = _nonnegative(report, "input_tokens") + _nonnegative(auxiliary, "input_tokens")
+                output_tokens = _nonnegative(report, "output_tokens") + _nonnegative(auxiliary, "output_tokens")
+                cache_read = _nonnegative(report, "cache_read_tokens") + _nonnegative(auxiliary, "cache_read_tokens")
+                cache_write = _nonnegative(report, "cache_write_tokens") + _nonnegative(auxiliary, "cache_write_tokens")
+                reasoning = _nonnegative(report, "reasoning_tokens") + _nonnegative(auxiliary, "reasoning_tokens")
+                cost = total.get("estimated_cost_usd", report.get("estimated_cost_usd"))
+                result.update(
+                    provider=report.get("provider") or (found.get("provider") if isinstance(found, dict) else None) or "unknown",
+                    model=report.get("model") or (found.get("model") if isinstance(found, dict) else None) or "unknown",
+                    tokens={"input": input_tokens, "output": output_tokens,
+                            "total": input_tokens + output_tokens, "cache_read": cache_read,
+                            "cache_write": cache_write, "reasoning": reasoning},
+                    estimated_cost_cents=_usd_cents(cost),
+                    usage_source="hermes-usage-file",
+                    usage_coverage="main-plus-auxiliary" if "total_including_auxiliary" in report else "main-loop-only",
+                    tool_calls=sum(x.get("type") == "tool_use" for x in events),
+                    turns=_nonnegative(found, "num_turns") if isinstance(found, dict) else 0
+                )
+                if "api_calls" in total:
+                    result["api_calls"] = _nonnegative(total, "api_calls")
+                elif "api_calls" in report or "api_calls" in auxiliary:
+                    result["api_calls"] = _nonnegative(report, "api_calls") + _nonnegative(auxiliary, "api_calls")
+                return result
         if not isinstance(found, dict):
             return result
         token_data = found.get("tokens", {})
@@ -102,6 +152,7 @@ def usage_from_output(path, runtime):
                 "cache_write": cache_write, "reasoning": _nonnegative(token_data, "reasoning")
             }
             result["usage_source"] = "hermes-result"
+            result["usage_coverage"] = "main-loop-only"
         result["provider"] = found.get("provider") or next(
             (x.get("provider") for x in events if x.get("type") == "system" and x.get("provider")), "unknown")
         result["model"] = found.get("model") or next(
@@ -127,7 +178,7 @@ def usage_from_output(path, runtime):
         cache_write = _nonnegative(usage, "cache_creation_input_tokens", "cache_write_input_tokens")
         output_tokens = _nonnegative(usage, "output_tokens")
         reasoning = _nonnegative(usage, "reasoning_tokens")
-        if not usage and model_usage:
+        if not any((base_input, cache_read, cache_write, output_tokens)) and model_usage:
             for stats in model_usage.values():
                 if isinstance(stats, dict):
                     base_input += _nonnegative(stats, "inputTokens", "input_tokens")
@@ -142,44 +193,12 @@ def usage_from_output(path, runtime):
                 "cache_write": cache_write, "reasoning": reasoning
             }
             result["usage_source"] = "claude-result-usage"
+            result["usage_coverage"] = "claude-cli-session"
         result["provider"] = "anthropic"
         result["model"] = found.get("model") or (next(iter(model_usage)) if model_usage else "unknown")
         result["turns"] = _nonnegative(found, "num_turns")
         result["provider_cost_cents"] = _usd_cents(found.get("total_cost_usd", found.get("cost_usd")))
         return result
-    return result
-
-
-
-    """Best-effort provider-reported amounts. Never equate to a hard billing cap."""
-    if not path.is_file() or path.stat().st_size > MAX_OUTPUT_BYTES:
-        return {"provider_cost_cents":None}
-    try:
-        lines=path.read_text(encoding="utf-8").splitlines()
-    except UnicodeError:
-        return {"provider_cost_cents":None}
-    found=None
-    for line in lines[-200:]:
-        try:
-            data=json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(data,dict) and (runtime=="claude" or data.get("type")=="result"):
-            found=data
-    result={"provider_cost_cents":None}
-    if isinstance(found,dict):
-        amount=found.get("total_cost_usd",found.get("cost_usd"))
-        if isinstance(amount,(int,float,str)) and not isinstance(amount,bool):
-            try:
-                number=Decimal(str(amount))
-                if number.is_finite() and 0<=number<=100000:
-                    result["provider_cost_cents"]=int((number*100).to_integral_value(rounding=ROUND_UP))
-            except (InvalidOperation,ValueError,OverflowError):
-                pass
-        tokens=found.get("tokens")
-        if isinstance(tokens,dict):
-            result["tokens"]={k:v for k,v in tokens.items()
-                              if k in ("input","output","total") and type(v)==int and v>=0}
     return result
 
 def digest(path):
