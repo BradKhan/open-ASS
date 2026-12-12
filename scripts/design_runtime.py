@@ -17,8 +17,8 @@ class RuntimeErrorDetail(RuntimeError):
     pass
 
 
-def resolve_project_root(value=None):
-    candidate = Path(value) if value is not None else Path.cwd()
+def safe_project_root(value):
+    candidate = Path(value)
     if not candidate.is_absolute():
         candidate = Path.cwd() / candidate
     current = Path(candidate.anchor)
@@ -32,6 +32,11 @@ def resolve_project_root(value=None):
         raise RuntimeErrorDetail("project root does not exist: " + str(candidate)) from exc
     if not resolved.is_dir():
         raise RuntimeErrorDetail("project root must be a directory")
+    return resolved
+
+
+def resolve_project_root(value=None):
+    resolved = safe_project_root(value if value is not None else Path.cwd())
     result = subprocess.run(
         ["git", "rev-parse", "--show-toplevel"], cwd=resolved,
         capture_output=True, text=True, check=False
@@ -63,7 +68,7 @@ def run(command, *, cwd=ROOT, env=None, capture=False):
 
 
 def repo_path(value, label="runtime path", allow_final_symlink=False, root=ROOT):
-    root = Path(root).resolve()
+    root = safe_project_root(root)
     relative = Path(value)
     if relative.is_absolute() or any(part in ("", ".", "..") for part in relative.parts):
         raise RuntimeErrorDetail(label + " must be a confined relative path")
@@ -156,7 +161,7 @@ def skill_status(project_root=ROOT):
 
 
 def doctor(as_json=False, project_root=ROOT):
-    project_root = Path(project_root).resolve()
+    project_root = resolve_project_root(project_root)
     lock = load_lock()
     runtime = repo_path(lock["paths"]["runtime"], "design runtime directory", root=project_root)
     checks = []
@@ -234,7 +239,7 @@ def doctor(as_json=False, project_root=ROOT):
 
 
 def install_runtime(project_root=ROOT):
-    project_root = Path(project_root).resolve()
+    project_root = resolve_project_root(project_root)
     lock = load_lock()
     try:
         node = node_executable(lock)

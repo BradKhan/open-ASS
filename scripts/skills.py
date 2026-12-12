@@ -350,25 +350,7 @@ def inspect_skill(content, skill_id):
     return True
 
 
-def project_path(root, relative, label):
-    original = Path(root)
-    if original.is_symlink():
-        raise SkillError(label + " project root is a symlink")
-    root = original.resolve()
-    path = Path(relative)
-    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
-        raise SkillError(label + " path must be confined to the project")
-    target = root
-    for part in path.parts:
-        target = target / part
-        if target.is_symlink():
-            raise SkillError(label + " directory escapes repository or is a symlink: " + str(target))
-    if not target.resolve().is_relative_to(root):
-        raise SkillError(label + " path escapes the project")
-    return target
-
-
-def resolve_project_root(value):
+def safe_project_root(value):
     candidate = Path(value)
     if not candidate.is_absolute():
         candidate = Path.cwd() / candidate
@@ -383,6 +365,26 @@ def resolve_project_root(value):
         raise SkillError("project root does not exist: " + str(candidate)) from exc
     if not resolved.is_dir():
         raise SkillError("project root must be a directory")
+    return resolved
+
+
+def project_path(root, relative, label):
+    root = safe_project_root(root)
+    path = Path(relative)
+    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+        raise SkillError(label + " path must be confined to the project")
+    target = root
+    for part in path.parts:
+        target = target / part
+        if target.is_symlink():
+            raise SkillError(label + " directory escapes repository or is a symlink: " + str(target))
+    if not target.resolve().is_relative_to(root):
+        raise SkillError(label + " path escapes the project")
+    return target
+
+
+def resolve_project_root(value):
+    resolved = safe_project_root(value)
     result = subprocess.run(
         ["git", "rev-parse", "--show-toplevel"], cwd=resolved,
         capture_output=True, text=True, check=False
@@ -413,7 +415,7 @@ def source_map_matches(bundle, source_path, destination_path):
 
 def audit(root=ROOT, catalog_root=None):
     """Audit target-project installations against the framework's pinned catalog."""
-    root = Path(root).resolve()
+    root = safe_project_root(root)
     manifest = load(catalog_root if catalog_root is not None else root)
     current = {rec["id"]: rec for rec in manifest["skills"]}
     base = project_path(root, ".agents/skills", "skill audit")
@@ -485,7 +487,7 @@ def audit(root=ROOT, catalog_root=None):
 
 def install(records, root=ROOT, fetch=fetch_bytes, catalog_root=None):
     """Install framework-pinned skills into a separate target project."""
-    root = Path(root).resolve()
+    root = safe_project_root(root)
     dest = project_path(root, ".agents/skills", "skill install")
     dest.mkdir(parents=True, exist_ok=True)
     installed = set(audit(root, catalog_root=catalog_root))
@@ -594,8 +596,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list")
-    check_parser = sub.add_parser("check")
-    check_parser.add_argument("--project-root", type=Path, default=None)
+    sub.add_parser("check")
     audit_parser = sub.add_parser("audit")
     audit_parser.add_argument("--project-root", type=Path, default=None)
     for op in ("plan", "install"):
@@ -612,7 +613,7 @@ def main():
             for profile, names in catalog["profiles"].items():
                 print(profile + ": " + ", ".join(names))
         elif args.cmd == "check":
-            names = audit(target, catalog_root=ROOT)
+            names = audit(ROOT, catalog_root=ROOT)
             print("Catalog valid; " + str(len(names)) + " managed installed skill(s) verified")
         elif args.cmd == "audit":
             print("Verified installed skills: " + ", ".join(audit(target, catalog_root=ROOT)))

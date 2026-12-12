@@ -49,8 +49,37 @@ def write_json(path, value):
     Path(path).write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
 
 
+def safe_project_root(value):
+    candidate = Path(value)
+    if not candidate.is_absolute():
+        candidate = Path.cwd() / candidate
+    current = Path(candidate.anchor)
+    for part in candidate.parts[1:]:
+        current = current / part
+        if current.is_symlink():
+            raise BrowserError("project root contains a symlink: " + str(current))
+    try:
+        resolved = candidate.resolve(strict=True)
+    except OSError as exc:
+        raise BrowserError("project root does not exist: " + str(candidate)) from exc
+    if not resolved.is_dir():
+        raise BrowserError("project root must be a directory")
+    return resolved
+
+
+def resolve_project_root(value=None):
+    root = safe_project_root(value if value is not None else Path.cwd())
+    result = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"], cwd=root,
+        capture_output=True, text=True, check=False
+    )
+    if result.returncode or Path(result.stdout.strip()).resolve() != root:
+        raise BrowserError("project root must be the top level of a Git working tree")
+    return root
+
+
 def confined_path(value, root=ROOT):
-    root = Path(root).resolve()
+    root = safe_project_root(root)
     path = Path(value)
     if path.is_absolute():
         try:
@@ -114,9 +143,7 @@ def _local_server(html, root=ROOT):
 
 
 def probe(source, axe, out, head_sha, viewports=DEFAULT_VIEWPORTS, task_id="manual", root=ROOT):
-    root = Path(root).resolve(strict=True)
-    if not root.is_dir():
-        raise BrowserError("selected project root must be a directory")
+    root = resolve_project_root(root)
     if not re.fullmatch(r"[a-f0-9]{40}", str(head_sha)):
         raise BrowserError("requires exact Git revision")
     current = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=False)
@@ -331,7 +358,7 @@ def main():
         viewports = tuple(int(x) for x in a.viewports.split(","))
         if viewports != DEFAULT_VIEWPORTS:
             raise BrowserError("required viewports are 320,390,768,1024,1440")
-        target_root = (a.project_root if a.project_root is not None else Path.cwd()).resolve(strict=True)
+        target_root = resolve_project_root(a.project_root)
         report = probe(
             a.html if a.html else a.url, a.axe_js,
             a.out if a.out is not None else target_root / ".openass/quality",

@@ -27,8 +27,8 @@ DESIGN_PROFILES = (
 )
 
 
-def resolve_project_root(value=None):
-    candidate = Path(value) if value is not None else Path.cwd()
+def safe_project_root(value):
+    candidate = Path(value)
     if not candidate.is_absolute():
         candidate = Path.cwd() / candidate
     current = Path(candidate.anchor)
@@ -42,6 +42,11 @@ def resolve_project_root(value=None):
         raise DesignError("project root does not exist: " + str(candidate)) from exc
     if not resolved.is_dir():
         raise DesignError("project root must be a directory")
+    return resolved
+
+
+def resolve_project_root(value=None):
+    resolved = safe_project_root(value if value is not None else Path.cwd())
     result = subprocess.run(
         ["git", "rev-parse", "--show-toplevel"], cwd=resolved,
         capture_output=True, text=True, check=False
@@ -63,7 +68,7 @@ def add_project_root(parser):
 
 
 def checked_path(value, root=ROOT):
-    root = Path(root).resolve()
+    root = safe_project_root(root)
     path = Path(value)
     if path.is_absolute():
         try:
@@ -93,7 +98,7 @@ def read_json(path, root=ROOT):
 
 
 def git_head(root=ROOT):
-    root = Path(root).resolve()
+    root = safe_project_root(root)
     result = subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=root,
         capture_output=True, text=True, check=False

@@ -1,7 +1,10 @@
 """Cross-repository design CLI tests: framework authority stays separate from target projects."""
+import contextlib
 import hashlib
+import io
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -159,16 +162,118 @@ class ProjectRootTests(unittest.TestCase):
             git_repo(root)
             axe = root / "axe.js"
             axe.write_text("/* axe fixture */")
-            with patch.object(
-                browser_probe.subprocess, "run",
-                return_value=SimpleNamespace(returncode=0, stdout="b" * 40, stderr=""),
-            ) as run:
+            def git_results(command, **kwargs):
+                if command[-1] == "--show-toplevel":
+                    return SimpleNamespace(returncode=0, stdout=str(root.resolve()), stderr="")
+                return SimpleNamespace(returncode=0, stdout="b" * 40, stderr="")
+            with patch.object(browser_probe.subprocess, "run", side_effect=git_results) as run:
                 with self.assertRaisesRegex(browser_probe.BrowserError, "current checked-out Git HEAD"):
                     browser_probe.probe(
                         "https://preview.example.test", axe, root / ".openass/evidence",
                         "a" * 40, root=root,
                     )
             self.assertEqual(Path(run.call_args.kwargs["cwd"]), root.resolve())
+
+    def test_browser_probe_rejects_symlinked_or_nested_project_roots(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            root.mkdir()
+            git_repo(root)
+            nested = root / "website"
+            nested.mkdir()
+            with self.assertRaisesRegex(browser_probe.BrowserError, "top level"):
+                browser_probe.resolve_project_root(nested)
+            alias = Path(temp) / "alias"
+            try:
+                alias.symlink_to(root, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("directory symlinks are unavailable")
+            with self.assertRaisesRegex(browser_probe.BrowserError, "symlink"):
+                browser_probe.resolve_project_root(alias)
+
+    def test_skills_audit_cli_uses_target_project_and_framework_catalog(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            git_repo(root)
+            with patch.object(skills, "audit", return_value=[]) as audit:
+                with patch.object(sys, "argv", [
+                    "skills.py", "audit", "--project-root", str(root)
+                ]):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        skills.main()
+            audit.assert_called_once_with(root.resolve(), catalog_root=skills.ROOT)
+
+    def test_runtime_doctor_cli_resolves_target_project(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            git_repo(root)
+            with patch.object(design_runtime, "doctor", return_value=0) as doctor:
+                result = design_runtime.main(["doctor", "--project-root", str(root)])
+            self.assertEqual(result, 0)
+            doctor.assert_called_once_with(False, project_root=root.resolve())
+
+    def test_validate_evidence_cli_uses_target_project(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            git_repo(root)
+            evidence = root / "design/evidence/42.json"
+            evidence.parent.mkdir(parents=True)
+            evidence.write_text(json.dumps({"head_sha": "b" * 40}))
+            with patch.object(
+                design.product_quality, "verify_evidence",
+                return_value={"status": "evidence-validated"},
+            ) as verify:
+                result = design.main([
+                    "validate-evidence", "--evidence", "design/evidence/42.json",
+                    "--project-root", str(root),
+                ])
+            self.assertEqual(result, 0)
+            self.assertEqual(verify.call_args.kwargs["root"], root.resolve())
+            self.assertEqual(verify.call_args.kwargs["expected_head_sha"], "b" * 40)
+
+    def test_capture_writes_manifest_and_artifacts_to_target_project(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            git_repo(root)
+            task = root / "design/tasks/42.json"
+            task.parent.mkdir(parents=True)
+            task.write_text("{}")
+            python = root / ".openass/runtime/venv/bin/python"
+            python.parent.mkdir(parents=True)
+            python.write_text("#!/bin/sh\\n")
+            axe = root / ".openass/runtime/axe.js"
+            axe.write_text("/* pinned fixture */")
+            head = "a" * 40
+
+            def run_capture(command, **kwargs):
+                command = [str(item) for item in command]
+                if command[:3] == ["git", "rev-parse", "--show-toplevel"]:
+                    return SimpleNamespace(returncode=0, stdout=str(root.resolve()), stderr="")
+                if command[:3] == ["git", "rev-parse", "HEAD"]:
+                    return SimpleNamespace(returncode=0, stdout=head, stderr="")
+                output = Path(command[command.index("--out") + 1])
+                output.mkdir(parents=True, exist_ok=True)
+                (output / "manifest.json").write_text(json.dumps({
+                    "head_sha": head,
+                    "artifacts": [{"kind": "screenshot", "path": "design/evidence/42/desktop.png"}],
+                }))
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            with patch.object(design.product_quality, "validate_design_task"), \\
+                 patch.object(design.product_quality, "verify_evidence", return_value={"status": "evidence-validated"}) as verify, \\
+                 patch.object(design.design_runtime, "load_lock", return_value={"paths": {"axe": ".openass/runtime/axe.js"}}), \\
+                 patch.object(design.design_runtime, "venv_python", return_value=python), \\
+                 patch.object(design.design_runtime, "repo_path", return_value=axe), \\
+                 patch.object(design.subprocess, "run", side_effect=run_capture):
+                result = design.main([
+                    "capture", "--task-id", "42", "--url", "https://preview.example.test",
+                    "--project-root", str(root),
+                ])
+            self.assertEqual(result, 0)
+            manifest = root / "design/evidence/42.json"
+            self.assertTrue(manifest.is_file())
+            self.assertFalse((root / "design/evidence/42/manifest.json").exists())
+            self.assertEqual(verify.call_args.kwargs["root"], root.resolve())
 
     def test_local_html_capture_accepts_target_project_root(self):
         with tempfile.TemporaryDirectory() as temp:

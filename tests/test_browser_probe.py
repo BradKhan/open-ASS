@@ -61,13 +61,19 @@ class BrowserProbeTests(unittest.TestCase):
                 bp._local_server(html)
 
     def test_capture_requires_exact_current_head(self):
-        with patch.object(bp.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="b" * 40, stderr="")):
+        def git_results(command, **kwargs):
+            value = str(bp.ROOT) if command[-1] == "--show-toplevel" else "b" * 40
+            return SimpleNamespace(returncode=0, stdout=value, stderr="")
+        with patch.object(bp.subprocess, "run", side_effect=git_results):
             with self.assertRaisesRegex(bp.BrowserError, "current checked-out Git HEAD"):
                 bp.probe("https://preview.example.test", bp.ROOT / "scripts/browser_probe.py",
                          bp.ROOT / ".openass/test-output", "a" * 40)
 
     def test_capture_rejects_incomplete_viewport_matrix(self):
-        with patch.object(bp.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="a" * 40, stderr="")):
+        def git_results(command, **kwargs):
+            value = str(bp.ROOT) if command[-1] == "--show-toplevel" else "a" * 40
+            return SimpleNamespace(returncode=0, stdout=value, stderr="")
+        with patch.object(bp.subprocess, "run", side_effect=git_results):
             with self.assertRaisesRegex(bp.BrowserError, "required viewports"):
                 bp.probe("https://preview.example.test", bp.ROOT / "scripts/browser_probe.py",
                          bp.ROOT / ".openass/test-output", "a" * 40, viewports=(320, 390))

@@ -198,6 +198,18 @@ class SkillInstallerTests(unittest.TestCase):
         stamp = json.loads((root / ".open-ass-source.json").read_text())
         self.assertEqual(stamp["revision"], "a" * 40)
 
+    def test_audit_rejects_symlinked_project_root(self):
+        alias = self.root.parent / (self.root.name + "-alias")
+        try:
+            alias.symlink_to(self.root, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("directory symlinks are unavailable")
+        try:
+            with self.assertRaisesRegex(skills.SkillError, "symlink"):
+                skills.audit(alias, catalog_root=self.root)
+        finally:
+            alias.unlink(missing_ok=True)
+
     def test_installs_into_separate_project_using_framework_catalog(self):
         self.write_catalog()
         with tempfile.TemporaryDirectory() as temp:
