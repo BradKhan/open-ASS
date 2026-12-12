@@ -38,6 +38,8 @@ ATTRIBUTE_OUTPUT = "gen_ai.usage.output_tokens"
 ATTRIBUTE_CACHE_READ = "gen_ai.usage.cache_read.input_tokens"
 ATTRIBUTE_CACHE_WRITE = "gen_ai.usage.cache_write.input_tokens"
 ATTRIBUTE_REASONING = "gen_ai.usage.reasoning.output_tokens"
+ATTRIBUTE_USAGE_SOURCE = "openass.usage.source"
+ATTRIBUTE_USAGE_COVERAGE = "openass.usage.coverage"
 
 
 class EfficiencyError(ValueError):
@@ -195,7 +197,7 @@ def validate_record(record):
         raise EfficiencyError("unknown cost must use source=unknown")
     if amount is not None and cost["source"] == "unknown":
         raise EfficiencyError("known cost must identify its source")
-    for field in ("duration_ms", "tool_calls", "human_interventions"):
+    for field in ("duration_ms", "tool_calls", "human_interventions", "api_calls"):
         value = run.get(field)
         if value is not None:
             _count(value, "run." + field)
@@ -211,6 +213,10 @@ def validate_record(record):
         raise EfficiencyError("context.bundle_sha256 must be a lowercase SHA-256 digest")
     if context.get("estimated_tokens") is not None:
         _count(context["estimated_tokens"], "context.estimated_tokens")
+    for key in (ATTRIBUTE_USAGE_SOURCE, ATTRIBUTE_USAGE_COVERAGE):
+        value = attrs.get(key)
+        if value is not None and (not isinstance(value, str) or not value or len(value) > 96):
+            raise EfficiencyError("invalid Open ASS usage provenance attribute: " + key)
     return record
 
 
@@ -219,7 +225,8 @@ def make_record(provider, model, input_tokens, output_tokens, cache_read_input_t
                 cost_source="unknown", status="completed", accepted=None, duration_ms=None,
                 task_id=None, harness=None, mode=None, run_id=None, tool_calls=None,
                 human_interventions=None, context_bundle_sha256=None,
-                estimated_context_tokens=None, timestamp=None):
+                estimated_context_tokens=None, timestamp=None, api_calls=None,
+                usage_source=None, usage_coverage=None):
     attrs = {
         ATTRIBUTE_PROVIDER: provider, ATTRIBUTE_MODEL: model,
         ATTRIBUTE_INPUT: input_tokens, ATTRIBUTE_OUTPUT: output_tokens,
@@ -227,6 +234,10 @@ def make_record(provider, model, input_tokens, output_tokens, cache_read_input_t
         ATTRIBUTE_CACHE_WRITE: cache_write_input_tokens,
         ATTRIBUTE_REASONING: reasoning_output_tokens
     }
+    if usage_source is not None:
+        attrs[ATTRIBUTE_USAGE_SOURCE] = usage_source
+    if usage_coverage is not None:
+        attrs[ATTRIBUTE_USAGE_COVERAGE] = usage_coverage
     record = {
         "schema_version": SCHEMA_VERSION,
         "timestamp": timestamp or dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
@@ -234,7 +245,7 @@ def make_record(provider, model, input_tokens, output_tokens, cache_read_input_t
             "id": run_id or str(uuid.uuid4()), "task_id": task_id, "mode": mode,
             "harness": harness, "status": status, "accepted": accepted,
             "duration_ms": duration_ms, "tool_calls": tool_calls,
-            "human_interventions": human_interventions
+            "human_interventions": human_interventions, "api_calls": api_calls
         },
         "attributes": attrs,
         "cost": {"amount": cost_usd, "currency": "USD",
@@ -345,7 +356,9 @@ def _attempt_records(db_path=DEFAULT_DB, root=ROOT):
             ("cancelled" if row["status"] == "cancelled" else "failed"),
             None, result.get("duration_ms"), row["task"], harness, "openass",
             str(row["task"]) + ":" + str(row["revision"]), result.get("tool_calls"),
-            None, result.get("context_bundle_sha256"), result.get("estimated_context_tokens"), stamp)
+            None, result.get("context_bundle_sha256"), result.get("estimated_context_tokens"), stamp,
+            api_calls=result.get("api_calls"), usage_source=result.get("usage_source"),
+            usage_coverage=result.get("usage_coverage"))
         records.append(record)
     return records
 
@@ -380,7 +393,18 @@ def _stats(records):
         "runs_with_unknown_cost": len(records) - len(known_costs),
         "average_duration_ms": round(sum(durations) / len(durations), 1) if durations else None,
         "tool_calls": sum(x["run"]["tool_calls"] or 0 for x in records),
+        "api_calls": sum(x["run"]["api_calls"] or 0 for x in records),
         "human_interventions": sum(x["run"]["human_interventions"] or 0 for x in records),
+        "usage_sources": dict(sorted({
+            source: sum(x["attributes"].get(ATTRIBUTE_USAGE_SOURCE) == source for x in records)
+            for source in {x["attributes"].get(ATTRIBUTE_USAGE_SOURCE) for x in records}
+            if source is not None
+        }.items())),
+        "usage_coverage": dict(sorted({
+            coverage: sum(x["attributes"].get(ATTRIBUTE_USAGE_COVERAGE) == coverage for x in records)
+            for coverage in {x["attributes"].get(ATTRIBUTE_USAGE_COVERAGE) for x in records}
+            if coverage is not None
+        }.items())),
         "tokens_per_accepted_run": round((input_tokens + output_tokens) / sum(x is True for x in accepted), 1)
             if any(x is True for x in accepted) else None
     }
@@ -460,6 +484,9 @@ def main():
     r.add_argument("--mode", choices=("baseline", "openass", "production"))
     r.add_argument("--run-id")
     r.add_argument("--tool-calls", type=int)
+    r.add_argument("--api-calls", type=int)
+    r.add_argument("--usage-source")
+    r.add_argument("--usage-coverage")
     r.add_argument("--human-interventions", type=int)
     r.add_argument("--context-bundle-sha256")
     r.add_argument("--estimated-context-tokens", type=int)
@@ -485,7 +512,8 @@ def main():
                 args.status, args.accepted, args.duration_ms, args.task_id,
                 args.harness, args.mode, args.run_id, args.tool_calls,
                 args.human_interventions, args.context_bundle_sha256,
-                args.estimated_context_tokens)
+                args.estimated_context_tokens, api_calls=args.api_calls,
+                usage_source=args.usage_source, usage_coverage=args.usage_coverage)
             path = append_record(record, args.ledger)
             print(json.dumps({"recorded": True, "run_id": record["run"]["id"], "ledger": str(path)}))
             return 0
