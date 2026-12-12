@@ -1,3 +1,4 @@
+import {serveMcp} from "./mcp.mjs";
 // Read-only, single-snapshot execution pilot. No network, shell, model or mutable workspace.
 export const snapshot = {
   "workspace": "open-ass-verify-pilot",
@@ -44,6 +45,7 @@ export default {async fetch(request,env) {
   if(typeof credential!=="string"||credential.length<32||credential.length>256||!Number.isSafeInteger(expiry)||expiry<=Date.now()) return json({error:"unavailable"},503);
   const auth=request.headers.get("Authorization")||"";
   if(auth.length>263||!auth.startsWith("Bearer ")||!await equal(auth.slice(7),credential)) return json({error:"unauthorized"},401);
+  if(new URL(request.url).pathname==="/mcp") return serveMcp(request,snapshot,run);
   if(request.method!=="GET") return json({error:"method_not_allowed"},405);
   const url=new URL(request.url);
   if(url.pathname!=="/v1/workspaces/"+snapshot.workspace+"/stages/"+snapshot.stage) return json({error:"scope_denied"},403);

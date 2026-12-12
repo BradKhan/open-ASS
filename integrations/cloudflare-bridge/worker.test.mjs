@@ -42,3 +42,28 @@ test("authorization, scope, expiry, stale revision, method and parameter negativ
   assert.equal((await request(url+"&path=../../etc/passwd")).status,400);
   assert.equal((await request(url,undefined,"POST")).status,405);
 });
+
+test("stateless MCP discovery, receipt parity and negative controls",async()=>{
+ const endpoint="https://example.invalid/mcp";
+ const headers={Authorization:"Bearer "+token,"Content-Type":"application/json",Accept:"application/json, text/event-stream"};
+ const rpc=(message,h=headers)=>worker.fetch(new Request(endpoint,{method:"POST",headers:h,body:JSON.stringify(message)}),env);
+ const send=async(method,params={},id=1)=>{const r=await rpc({jsonrpc:"2.0",id,method,params});assert.equal(r.status,200);return (await r.json()).result;};
+ const init=await send("initialize",{protocolVersion:"2025-06-18",capabilities:{},clientInfo:{name:"test",version:"1"}});
+ assert.equal(init.protocolVersion,"2025-06-18");
+ assert.equal((await rpc({jsonrpc:"2.0",method:"notifications/initialized"})).status,202);
+ assert.equal((await send("tools/list")).tools.length,2);
+ const args={workspace:snapshot.workspace,stage:snapshot.stage,revision:snapshot.revision};
+ for(const [name,op] of [["openass_workspace_discover","discover"],["openass_workspace_check","check"]]){
+  const r=await send("tools/call",{name,arguments:args});
+  assert.equal(r.isError,false);assert.deepEqual(JSON.parse(r.content[0].text),await run(op));
+ }
+ for(const a of [{...args,workspace:"other"},{...args,revision:"stale"},{...args,path:"secret"}])assert.equal((await send("tools/call",{name:"openass_workspace_check",arguments:a})).isError,true);
+ assert.equal((await send("tools/call",{name:"exec",arguments:args})).isError,true);
+ const msg={jsonrpc:"2.0",id:2,method:"tools/list"};
+ assert.equal((await rpc(msg,{...headers,Authorization:"Bearer wrong"})).status,401);
+ assert.equal((await rpc(msg,{...headers,Origin:"https://untrusted.invalid"})).status,403);
+ assert.equal((await rpc(msg,{...headers,Accept:"application/json"})).status,406);
+ assert.equal((await rpc(msg,{...headers,"MCP-Protocol-Version":"bad"})).status,400);
+ assert.equal((await rpc({...msg,padding:"x".repeat(9000)})).status,400);
+ assert.equal((await worker.fetch(new Request(endpoint,{headers}),env)).status,405);
+});
