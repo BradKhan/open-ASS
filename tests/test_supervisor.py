@@ -237,8 +237,8 @@ class SupervisorTests(unittest.TestCase):
             output = Path(folder) / "hermes.jsonl"
             report = Path(folder) / "usage.json"
             output.write_text(
-                json.dumps({"type":"tool_use"}) + "\\n" +
-                json.dumps({"type":"result","provider":"openrouter","model":"openai/gpt-5.5","num_turns":3}) + "\\n")
+                json.dumps({"type":"tool_use"}) + "\n" +
+                json.dumps({"type":"result","provider":"openrouter","model":"openai/gpt-5.5","num_turns":3}) + "\n")
             report.write_text(json.dumps({
                 "input_tokens":1000,"output_tokens":200,"cache_read_tokens":800,
                 "cache_write_tokens":20,"reasoning_tokens":30,"estimated_cost_usd":0.01,
