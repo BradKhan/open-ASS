@@ -23,9 +23,10 @@
         "test-driven-development",
         "systematic-debugging",
         "using-git-worktrees",
-        "verification-before-completion"
+        "verification-before-completion",
+        "vercel-react-best-practices"
       ],
-      "purpose": "Implement an approved task in an isolated branch with reproducible tests.",
+      "purpose": "Implement an approved task in an isolated branch with reproducible tests and stack-specific performance practices.",
       "handoff": "PR, head SHA, test commands and results."
     },
     "designer": {
@@ -111,9 +112,10 @@
       "stage": "implement",
       "mode": "write-branch",
       "skills": [
-        "design-taste-frontend"
+        "design-taste-frontend",
+        "vercel-react-best-practices"
       ],
-      "purpose": "Implement only the approved visual scope using canonical project tokens, components and responsive behavior.",
+      "purpose": "Implement only the approved visual scope using canonical project tokens, components, responsive behavior and stack-specific performance practices.",
       "handoff": "Scoped implementation, Taste gate results, exact tested SHA and known limitations."
     },
     "design-critic": {
