@@ -29,6 +29,15 @@ class RoleTests(unittest.TestCase):
         self.assertEqual(agents.plan("reviewer")["mode"], "read")
         self.assertEqual(agents.plan("security-reviewer")["mode"], "read")
 
+    def test_efficiency_skill_is_pinned_and_available_in_core_profile(self):
+        from scripts import skills
+        catalog = skills.load()
+        self.assertIn("efficient-context", catalog["profiles"]["core"])
+        selected = skills.selected(catalog, ["efficiency"])
+        self.assertEqual([item["id"] for item in selected], ["efficient-context"])
+        self.assertEqual(selected[0]["source"], "BradKhan/open-ASS")
+        self.assertEqual(selected[0]["revision"], "e71771e210870c12e67477c1b4a15bc8d593ea30")
+
     def test_context_bundle_contains_real_hashed_text(self):
         import hashlib
         b = agents.bundle("engineer", ["examples/task.json"], max_bytes=100000)
@@ -86,8 +95,20 @@ class MCPTests(unittest.TestCase):
     def test_tools_are_read_only_and_well_formed(self):
         tools = mcp_server.dispatch({"jsonrpc":"2.0","id":1,"method":"tools/list"})["result"]["tools"]
         names = {t["name"] for t in tools}
-        self.assertEqual(names, {"openass_context_plan", "openass_agent_plan", "openass_skill_profiles"})
+        self.assertEqual(names, {"openass_context_plan", "openass_agent_plan", "openass_skill_profiles", "openass_efficiency_plan"})
         self.assertTrue(all(t["inputSchema"].get("additionalProperties") is False for t in tools))
+
+    def test_efficiency_plan(self):
+        r = mcp_server.dispatch({"jsonrpc":"2.0","id":5,"method":"tools/call",
+            "params":{"name":"openass_efficiency_plan","arguments":{"role":"engineer","budget_tokens":100000,"working":["examples/task.json"]}}})
+        content = json.loads(r["result"]["content"][0]["text"])
+        self.assertTrue(content["budget"]["within_budget"])
+        self.assertEqual(content["role"], "engineer")
+
+    def test_efficiency_plan_rejects_unknown_arguments(self):
+        r = mcp_server.dispatch({"jsonrpc":"2.0","id":6,"method":"tools/call",
+            "params":{"name":"openass_efficiency_plan","arguments":{"role":"engineer","budget_tokens":1000,"shell":"rm"}}})
+        self.assertIn("error", r)
 
     def test_context_plan(self):
         r = mcp_server.dispatch({"jsonrpc":"2.0","id":2,"method":"tools/call",

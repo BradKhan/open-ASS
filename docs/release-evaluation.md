@@ -13,3 +13,7 @@ Current evaluation cases exercise mechanical controls, not real agent productivi
 ## v0.5 executable benchmark path
 
 `scripts/verify.py` invokes `scripts/eval_suite.py self-test` after the unit suite. The self-test executes a trusted reference solution and confirms that the broken starter fails. Eighteen evaluation tasks and their 56 withheld-from-agent acceptance cases are in `evaluations/tasks.json`. The `bench run` command requires an explicit paid-run acknowledgment and a pre-pulled digest-pinned Docker verifier image. No model accuracy, latency or cost improvement can be claimed until comparable live baseline/Open ASS runs have actually been collected.
+
+## Framework-level acceptance blocker (2026-12-12)
+
+The current benchmark enhanced condition is prompt-only, not the integrated framework. Passing template CI, synthetic fixtures, or prompt comparisons does not establish comparative productivity, quality, cost, or resilience. Require the paired integrated-workflow and component-ablation experiments in [the adversarial review](adversarial-review-2026-12-12.md) before a v1.0 effectiveness claim. This does not replace the existing security and release gates.

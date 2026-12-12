@@ -5,14 +5,19 @@
     "researcher": {
       "stage": "research",
       "mode": "read",
-      "skills": [],
+      "skills": [
+        "efficient-context"
+      ],
       "purpose": "Collect sourced evidence and options without changing approved requirements.",
       "handoff": "Research note with sources, uncertainty and decisions needed."
     },
     "architect": {
       "stage": "specify",
       "mode": "read",
-      "skills": [],
+      "skills": [
+        "efficient-context",
+        "icm-architect"
+      ],
       "purpose": "Translate accepted intent into scoped architecture and acceptance criteria.",
       "handoff": "Reviewable specification and implementation plan; no silent approval."
     },
@@ -24,7 +29,8 @@
         "systematic-debugging",
         "using-git-worktrees",
         "verification-before-completion",
-        "vercel-react-best-practices"
+        "vercel-react-best-practices",
+        "efficient-context"
       ],
       "purpose": "Implement an approved task in an isolated branch with reproducible tests and stack-specific performance practices.",
       "handoff": "PR, head SHA, test commands and results."
@@ -35,7 +41,8 @@
       "skills": [
         "design-taste-frontend",
         "emil-design-eng",
-        "choreograph"
+        "choreograph",
+        "efficient-context"
       ],
       "purpose": "Build and critique product UI with deliberate design and accessibility.",
       "handoff": "UI changes and screenshots or explicit unverified visual checks."
@@ -45,7 +52,8 @@
       "mode": "write-branch",
       "skills": [
         "better-writing",
-        "humanizer"
+        "humanizer",
+        "efficient-context"
       ],
       "purpose": "Edit interface copy and documentation while preserving facts and voice.",
       "handoff": "Reviewed copy diff with factual claims identified."
@@ -55,7 +63,8 @@
       "mode": "read",
       "skills": [
         "find-bugs",
-        "verification-before-completion"
+        "verification-before-completion",
+        "efficient-context"
       ],
       "purpose": "Review independently at the actual PR head SHA; do not self-approve.",
       "handoff": "File-specific blockers, risk and independent CI links."
@@ -65,7 +74,8 @@
       "mode": "read",
       "skills": [
         "security-review",
-        "gha-security-review"
+        "gha-security-review",
+        "efficient-context"
       ],
       "purpose": "Assess trust boundaries, authentication, authorization, data and workflow attacks.",
       "handoff": "Severity-ranked, reproducible findings or explicit limits."
@@ -75,7 +85,8 @@
       "mode": "read",
       "skills": [
         "playwright-cli",
-        "web-design-guidelines"
+        "web-design-guidelines",
+        "efficient-context"
       ],
       "purpose": "Check acceptance criteria, browser behavior and accessibility with observed evidence.",
       "handoff": "Reproduction steps, tests, artifacts and missing coverage."
@@ -84,7 +95,8 @@
       "stage": "release",
       "mode": "read",
       "skills": [
-        "verification-before-completion"
+        "verification-before-completion",
+        "efficient-context"
       ],
       "purpose": "Verify approved release eligibility and rollback readiness; cannot deploy autonomously.",
       "handoff": "Release checklist and approval blockers."
@@ -94,7 +106,8 @@
       "mode": "read",
       "skills": [
         "refero-design",
-        "ui-ux-pro-max"
+        "ui-ux-pro-max",
+        "efficient-context"
       ],
       "purpose": "Research visual references, interaction patterns and relevant design intelligence without changing approved project decisions.",
       "handoff": "Source-verified reference lock, comparison and concise synthesis."
@@ -103,7 +116,8 @@
       "stage": "specify",
       "mode": "read",
       "skills": [
-        "frontend-design"
+        "frontend-design",
+        "efficient-context"
       ],
       "purpose": "Translate approved intent and source-verified research into one coherent visual direction, specimen and acceptance criteria.",
       "handoff": "Approved visual thesis, specimen board, design decisions and unresolved questions."
@@ -113,7 +127,8 @@
       "mode": "write-branch",
       "skills": [
         "design-taste-frontend",
-        "vercel-react-best-practices"
+        "vercel-react-best-practices",
+        "efficient-context"
       ],
       "purpose": "Implement only the approved visual scope using canonical project tokens, components, responsive behavior and stack-specific performance practices.",
       "handoff": "Scoped implementation, Taste gate results, exact tested SHA and known limitations."
@@ -123,7 +138,8 @@
       "mode": "read",
       "skills": [
         "impeccable",
-        "better-interface"
+        "better-interface",
+        "efficient-context"
       ],
       "purpose": "Critique the rendered interface against the approved design contract and identify systemic visual defects.",
       "handoff": "Ranked file-specific findings with screenshots and proposed root-cause corrections."
@@ -139,7 +155,8 @@
         "better-colors",
         "better-ui",
         "better-motion",
-        "viewport-audit"
+        "viewport-audit",
+        "efficient-context"
       ],
       "purpose": "Perform separate accessibility, layout, writing, typography, color, UI, motion and viewport reviews.",
       "handoff": "Domain-by-domain findings, severity, viewport and verification evidence."
@@ -152,7 +169,8 @@
         "choreograph",
         "animation-performance",
         "review-animations",
-        "animation-vocabulary"
+        "animation-vocabulary",
+        "efficient-context"
       ],
       "purpose": "Implement and refine purposeful interaction and motion while preserving the project's motion and reduced-motion contracts.",
       "handoff": "Motion inventory, interaction states, performance notes and reduced-motion verification."
@@ -162,7 +180,8 @@
       "mode": "read",
       "skills": [
         "web-design-guidelines",
-        "playwright-cli"
+        "playwright-cli",
+        "efficient-context"
       ],
       "purpose": "Run technical interface audits and inspect browser evidence without changing implementation.",
       "handoff": "Exact-head browser evidence, WCAG 2.2 AA findings, technical audit and missing coverage."

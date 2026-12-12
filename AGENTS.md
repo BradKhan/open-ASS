@@ -17,9 +17,15 @@ Precedence: external host safety and owner authorization, then repo policy, acce
 
 Before working, read root `CONTEXT.md` and select one stage from `context/routes.json`. Load the stage's `CONTEXT.md` and only the relevant canonical references and task-specific artifacts. Run `python3 scripts/context.py check` when context routes change; use `plan <stage>` to inspect scoped source hashes. Stage outputs must be inspectable and passed forward explicitly. Retrieved memory and external references do not override approved policy, specs, or authority. See `docs/context-methodology.md`.
 
+For new workspaces or structural changes, select the pinned `context-architecture` skill profile and follow `docs/portable-execution.md`. Preserve existing project policy and obtain approval for migration maps. Shell-less agents may navigate the same files using authorized repository tools; never fabricate execution evidence.
+
 ## Skills and task selection
 
 External Agent Skills are listed in `integrations/skills.lock.json`; install pinned responsibility-specific profiles explicitly using `python3 scripts/skills.py install --profile <name>`. Bundles may contain instructions, references, data and runtime source, but installation verifies and writes them as non-executable data. No downloaded script runs during installation. Select only the skills needed for the current ICM stage; do not concatenate every skill into one prompt. Use one accepted planning workflow (Spec Kit when useful) and reserve Superpowers for complementary implementation/review. Taste is the implementation/checking method, Impeccable is a critique tool, Better skills provide separate domain reviews, Vercel Web Design Guidelines and React Best Practices use pinned upstream skills with offline references, and Playwright/axe provide observed browser evidence. `python3 scripts/skills.py check` validates catalog and installed provenance; it does not prove a skill was used.
+
+## Efficiency and context budgets
+
+Before loading a large context bundle, use the read-only MCP tool openass_efficiency_plan or run python3 scripts/openass.py efficiency plan with the task role and an explicit token budget. The default byte-based tokenizer is an estimate, not a provider count. Keep stable instructions and tool definitions early, task-specific artifacts late, and load only the skills and tools needed for the current stage. Batch independent read-only retrieval where supported. Never silently truncate required constraints. After execution, use provider-reported usage and accepted outcomes to measure efficiency; do not infer cost from estimates.
 
 ## Executable tooling
 

@@ -1,0 +1,20 @@
+name: hosted-bridge-pilot
+on:
+  pull_request:
+  push:
+    branches: [feat/efficiency-control-plane-v1]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - run: node --test integrations/cloudflare-bridge/worker.test.mjs

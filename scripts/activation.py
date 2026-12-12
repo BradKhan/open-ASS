@@ -39,9 +39,9 @@ def select(description,paths=(),risk="standard",root=ROOT,strict=False):
     elif design:primary="designer"
     else:primary="engineer"
     requested={
-        "engineer":["test-driven-development","verification-before-completion"],
-        "designer":["design-taste-frontend"],
-        "writer":["humanizer"]
+        "engineer":["efficient-context","test-driven-development","verification-before-completion"],
+        "designer":["efficient-context","design-taste-frontend"],
+        "writer":["efficient-context","humanizer"]
     }[primary]
     roles=agents.load(root)["roles"]
     if primary not in roles or roles[primary]["mode"]!="write-branch":

@@ -1,0 +1,15 @@
+{
+  "name": "openass-computer-pilot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "cf build"
+  },
+  "dependencies": {
+    "@cloudflare/computer": "0.11.4"
+  },
+  "devDependencies": {
+    "cf": "1.0.0",
+    "wrangler": "4.163.0"
+  }
+}

@@ -10,9 +10,9 @@ import sys
 MAX_LINE = 1_048_576
 
 try:
-    from scripts import agents, context, skills
+    from scripts import agents, context, efficiency, skills
 except ModuleNotFoundError:
-    import agents, context, skills
+    import agents, context, efficiency, skills
 
 VERSION = "2025-06-18"
 TOOLS = [
@@ -24,6 +24,15 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"role": {"type": "string"},
                                                        "working": {"type": "array", "items": {"type": "string"}, "maxItems": 30}},
                      "required": ["role"], "additionalProperties": False}},
+    {"name": "openass_efficiency_plan", "description": "Measure a role-specific Open ASS handoff against an explicit token budget. Estimates are labelled and this tool grants no permissions.",
+     "inputSchema": {"type": "object", "properties": {
+         "role": {"type": "string"}, "budget_tokens": {"type": "integer", "minimum": 1, "maximum": 10000000},
+         "reserve_tokens": {"type": "integer", "minimum": 0},
+         "working": {"type": "array", "items": {"type": "string"}, "maxItems": 30},
+         "include_skills": {"type": "array", "items": {"type": "string"}, "maxItems": 20},
+         "tokenizer": {"type": "string", "enum": ["heuristic", "tiktoken"]},
+         "model": {"type": "string"}, "max_bytes": {"type": "integer", "minimum": 1, "maximum": 500000}},
+         "required": ["role", "budget_tokens"], "additionalProperties": False}},
     {"name": "openass_skill_profiles", "description": "List curated skill profiles and pinned skill identifiers. Does not install or execute anything.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}}
 ]
@@ -68,6 +77,21 @@ def handle(request):
             if not isinstance(args.get("stage"), str):
                 raise ValueError("stage must be specified")
             result = context.plan(args["stage"], _working(args.get("working", [])))
+        elif name == "openass_efficiency_plan":
+            if not isinstance(args.get("role"), str):
+                raise ValueError("role must be specified")
+            budget = _integer(args.get("budget_tokens"), "budget_tokens", 1, 10000000)
+            reserve = _integer(args.get("reserve_tokens", 0), "reserve_tokens", 0, 10000000)
+            max_bytes = _integer(args.get("max_bytes", 64000), "max_bytes", 1, 500000)
+            tokenizer = args.get("tokenizer", "heuristic")
+            if tokenizer not in ("heuristic", "tiktoken"):
+                raise ValueError("unsupported tokenizer")
+            model = args.get("model")
+            if model is not None and not isinstance(model, str):
+                raise ValueError("model must be a string")
+            result = efficiency.plan_context(args["role"], budget, _working(args.get("working", [])),
+                                             _skills(args.get("include_skills", [])), reserve,
+                                             tokenizer, model, max_bytes)
         else:
             if not isinstance(args.get("role"), str):
                 raise ValueError("role must be specified")
@@ -82,6 +106,18 @@ def _working(value):
     return value
 
 
+def _skills(value):
+    if not isinstance(value, list) or len(value) > 20 or any(not isinstance(x, str) for x in value):
+        raise ValueError("include_skills must be a list of at most 20 names")
+    return value
+
+
+def _integer(value, name, minimum, maximum):
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise ValueError(name + " is outside its allowed range")
+    return value
+
+
 def dispatch(request):
     if not isinstance(request, dict) or request.get("jsonrpc") != "2.0" or not isinstance(request.get("method"), str):
         return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}}
@@ -92,7 +128,7 @@ def dispatch(request):
     request_id = request["id"]
     try:
         return {"jsonrpc": "2.0", "id": request_id, "result": handle(request)}
-    except (ValueError, KeyError, TypeError, OSError, context.ContextError, agents.AgentError, skills.SkillError) as e:
+    except (ValueError, KeyError, TypeError, OSError, context.ContextError, agents.AgentError, skills.SkillError, efficiency.EfficiencyError) as e:
         message = str(e)
         code = -32601 if message.startswith("method not found: ") else -32602
         return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}

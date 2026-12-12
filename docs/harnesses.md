@@ -14,6 +14,18 @@ Hermes supports Agent Skills, MCP and different hook systems. Shell/plugin hooks
 
 Use `python3 scripts/agents.py plan engineer --working examples/task.json` as a scoped handoff. Connect the local MCP through Hermes's supported configuration for your installed release. Never turn on global hook auto-consent merely to streamline setup. Privileged tool interception should fail closed and be enforced by an actual sandbox.
 
+## Pinned skills across harnesses
+
+The canonical skill source is the OpenASS catalog and its SHA-pinned `.agents/skills` installation. Use the Vercel `skills` CLI as the upstream multi-agent distribution adapter rather than maintaining separate hand-written copies:
+
+```bash
+python3 scripts/openass.py skills install --profile efficiency
+python3 scripts/openass.py skills audit
+python3 scripts/openass.py skills sync-harnesses --profile efficiency
+```
+
+The mirror command pins each source to the catalog commit, then uses Vercel Skills CLI 1.10.1 to copy the skill into Claude Code's `.claude/skills` and Hermes's `.hermes/skills`. It verifies the installed `SKILL.md` against the audited canonical copy and requires the Vercel `skills-lock.json`. Node.js 22.20 or newer is required for the mirror step. Codex continues to use `.agents/skills`.
+
 ## Additional MCP servers
 
 GitHub write access, browser automation, persistent memory, and shell tooling are intentionally not auto-connected to every new project. Choose them per task, review the server and its installation method, restrict credentials and data access, and log operations. External MCP output cannot override approved specifications or security policy.

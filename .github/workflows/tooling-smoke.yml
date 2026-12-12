@@ -14,7 +14,12 @@ jobs:
           persist-credentials: false
       - name: Install framework dependencies
         run: python3 -m pip install -r requirements-dev.txt
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22.20.0"
       - name: Exercise CLI
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           python3 scripts/openass.py doctor
           python3 scripts/openass.py agents list
@@ -23,6 +28,11 @@ jobs:
           python3 scripts/openass.py design check
           python3 scripts/openass.py design plan
           python3 scripts/openass.py design doctor || test "$?" -eq 1
+          python3 scripts/openass.py skills plan --profile efficiency
+          python3 scripts/openass.py skills install --profile efficiency
+          python3 scripts/openass.py skills audit
+          python3 scripts/openass.py skills sync-harnesses --profile efficiency
+          python3 scripts/openass.py activate --description "Implement a scoped backend fix"
       - name: Exercise actual MCP stdio server
         run: |
           python3 - <<'PY'
@@ -31,14 +41,19 @@ jobs:
             {"jsonrpc":"2.0","id":1,"method":"initialize","params":{}},
             {"jsonrpc":"2.0","method":"notifications/initialized"},
             {"jsonrpc":"2.0","id":2,"method":"tools/list"},
-            {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"openass_agent_plan","arguments":{"role":"reviewer"}}}
+            {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"openass_agent_plan","arguments":{"role":"reviewer"}}},
+            {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"openass_efficiency_plan","arguments":{"role":"engineer","budget_tokens":100000}}}
           ]
           proc = subprocess.run([sys.executable,"scripts/mcp_server.py"],input="".join(json.dumps(r)+"\n" for r in requests),text=True,capture_output=True,timeout=15,check=True)
           replies = [json.loads(line) for line in proc.stdout.splitlines()]
-          assert len(replies) == 3, replies
+          assert len(replies) == 4, replies
           assert replies[0]["result"]["protocolVersion"] == "2025-06-18"
-          assert len(replies[1]["result"]["tools"]) == 3
+          tool_names = {tool["name"] for tool in replies[1]["result"]["tools"]}
+          assert "openass_efficiency_plan" in tool_names
           assert not replies[2]["result"]["isError"]
+          assert not replies[3]["result"]["isError"]
+          efficiency = json.loads(replies[3]["result"]["content"][0]["text"])
+          assert efficiency["budget"]["within_budget"]
           print("MCP subprocess smoke PASS")
           PY
       - name: Exercise opt-in hooks configuration

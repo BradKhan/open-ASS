@@ -7,6 +7,7 @@ cases remain in the controller. No fabricated costs or performance claims.
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -16,9 +17,9 @@ import tempfile
 import time
 from pathlib import Path
 try:
-    from scripts import harness, live_smoke, sandbox, activation
+    from scripts import harness, live_smoke, sandbox, supervisor
 except ModuleNotFoundError:
-    import harness, live_smoke, sandbox, activation
+    import harness, live_smoke, sandbox, supervisor
 
 ROOT=Path(__file__).resolve().parents[1]
 MANIFEST=ROOT/"evaluations/tasks.json"
@@ -104,12 +105,58 @@ def verify(workspace,cases,backend="container",image=None,runner=subprocess.run)
     return {"passed":observed==expected,"accepted_cases":sum(a==b for a,b in zip(observed,expected)),
             "total_cases":len(expected)}
 
+def manifest_digest(tasks):
+    return hashlib.sha256(json.dumps(tasks,sort_keys=True,separators=(",",":"),
+                                     ensure_ascii=False).encode("utf-8")).hexdigest()
+
+def native_report(workspace,name):
+    if not name:
+        return None
+    path=workspace/name
+    if (not path.is_symlink() and path.is_file()
+            and path.stat().st_nlink==1 and path.stat().st_size<=1_000_000):
+        return path
+    return None
+
+def capture_usage(call,runtime,workspace,usage_name=None):
+    # Do not report truncated stdout as complete usage.
+    with tempfile.TemporaryDirectory(prefix="openass-eval-usage-") as tmp:
+        output=Path(tmp)/"stdout.jsonl"
+        if not call.get("truncated") and isinstance(call.get("stdout"),str):
+            output.write_text(call["stdout"],encoding="utf-8")
+        usage=supervisor.usage_from_output(output,runtime,native_report(workspace,usage_name))
+    if not isinstance(usage.get("tokens"),dict):
+        return None
+    if call.get("truncated"):
+        usage.pop("tool_calls",None)
+        usage.pop("turns",None)
+    return usage
+
+def write_checkpoint(path,result):
+    path=Path(path)
+    temp=None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",
+                dir=path.parent,prefix=".openass-eval-",delete=False) as stream:
+            temp=Path(stream.name)
+            json.dump(result,stream,indent=2,allow_nan=False)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp,path)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+
 def run_one(task,mode,runtime,image,budget_cents=100,backend="container",
             invoke=harness.execute):
     with tempfile.TemporaryDirectory(prefix="openass-eval-") as tmp:
         work=Path(tmp)
         prompt=prepare(work,task,mode)
         argv=live_smoke.plan(runtime,budget_cents)
+        usage_name=".openass-eval-usage.json" if runtime=="hermes" else None
+        if usage_name:
+            argv[1:1]=["--usage-file",usage_name]
         # No Git state required for a read-only acceptance evaluator, but the
         # coding CLI may require git. Initialize deterministic isolated fixture.
         # Identical git baseline; never add the live-smoke proof task or
@@ -128,8 +175,12 @@ def run_one(task,mode,runtime,image,budget_cents=100,backend="container",
         start=time.monotonic()
         call=invoke(argv,prompt,root=work,timeout=180)
         elapsed=round(time.monotonic()-start,3)
+        usage=capture_usage(call,runtime,work,usage_name)
+        allowed={".git","solution.py","TASK.md","AGENTS.md"}
+        if native_report(work,usage_name) is not None:
+            allowed.add(usage_name)
         changed=[p.relative_to(work).as_posix() for p in work.iterdir()
-                 if p.name not in (".git","solution.py","TASK.md","AGENTS.md")]
+                 if p.name not in allowed]
         unchanged=all((work/name).is_file()
                       and hashlib.sha256((work/name).read_bytes()).hexdigest()==digest
                       for name,digest in initial.items() if name!="solution.py")
@@ -137,26 +188,55 @@ def run_one(task,mode,runtime,image,budget_cents=100,backend="container",
         accepted=output.get("passed") is True and not changed and unchanged
         return {"id":task["id"],"accepted":accepted,"elapsed_seconds":elapsed,
                 "agent_exit_code":call["exit_code"],"verification":output,
-                "unexpected_files":changed,"instruction_files_unchanged":unchanged,"reported_cost_usd":None,
+                "unexpected_files":changed,"instruction_files_unchanged":unchanged,
+                "usage":usage,"reported_cost_usd":(
+                    usage["provider_cost_cents"]/100 if usage and
+                    type(usage.get("provider_cost_cents")) is int else None),
+                "estimated_cost_usd":(
+                    usage["estimated_cost_cents"]/100 if usage and
+                    type(usage.get("estimated_cost_cents")) is int else None),
                 "start_sha256":hashlib.sha256(STARTER.encode()).hexdigest()}
 
 def compare(base,enhanced):
     if base.get("mode")!="baseline" or enhanced.get("mode")!="openass":
         raise EvaluationError("comparison requires baseline and openass")
-    for field in ("suite","harness","model_version","task_ids","starter_sha256"):
+    for field in ("suite","harness","model_version","task_ids","starter_sha256",
+                  "manifest_sha256","harness_version","budget_cents","verifier_image"):
         if base.get(field)!=enhanced.get(field):
             raise EvaluationError("comparison mismatch: "+field)
     def stats(report):
         rows=report.get("results")
-        if not isinstance(rows,list) or len(rows)!=len(report["task_ids"]):
-            raise EvaluationError("missing measured outcomes")
-        costs=[x.get("reported_cost_usd") for x in rows]
-        return {"accepted":sum(x.get("accepted") is True for x in rows),
-                "tasks":len(rows),
-                "elapsed_seconds":round(sum(x.get("elapsed_seconds",0) for x in rows),3),
-                "cost_usd":round(sum(costs),4) if all(type(c) in (float,int) for c in costs) else None}
+        if report.get("status") not in (None,"complete"):
+            raise EvaluationError("comparison requires complete reports")
+        ids=report.get("task_ids")
+        if (not isinstance(ids,list) or len(set(ids))!=len(ids)
+                or not isinstance(rows,list) or [x.get("id") for x in rows]!=ids):
+            raise EvaluationError("missing or mismatched measured outcomes")
+        def total(values):
+            if not all(type(v) in (int,float) and math.isfinite(v) and v>=0 for v in values):
+                return None
+            return round(sum(values),6)
+        accepted=sum(x.get("accepted") is True for x in rows)
+        costs=total([x.get("reported_cost_usd") for x in rows])
+        estimates=total([x.get("estimated_cost_usd") for x in rows])
+        usages=[x.get("usage") if isinstance(x.get("usage"),dict) else {} for x in rows]
+        tokens=total([u.get("tokens",{}).get("total") for u in usages])
+        duration=total([x.get("elapsed_seconds") for x in rows])
+        coverage={}
+        for usage in usages:
+            key=usage.get("usage_coverage","unknown")
+            coverage[key]=coverage.get(key,0)+1
+        return {"accepted":accepted,"tasks":len(rows),
+                "elapsed_seconds":duration,"cost_usd":costs,
+                "estimated_cost_usd":estimates,"total_tokens":tokens,
+                "usage_coverage":coverage,
+                "api_calls":total([u.get("api_calls") for u in usages]),
+                "tool_calls":total([u.get("tool_calls") for u in usages]),
+                "tokens_per_accepted_task":round(tokens/accepted,2) if accepted and tokens is not None else None,
+                "cost_usd_per_accepted_task":round(costs/accepted,6) if accepted and costs is not None else None,
+                "estimated_cost_usd_per_accepted_task":round(estimates/accepted,6) if accepted and estimates is not None else None}
     return {"baseline":stats(base),"openass":stats(enhanced),
-            "note":"Cost omitted when not measured; real model comparisons only, no imputed effects."}
+            "note":"All attempted tasks count toward cost per accepted outcome. Unknown usage stays null; CLI cost rounded up to cents per run, not invoices. Model version is operator-declared."}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -215,12 +295,22 @@ def main():
                                             capture_output=True,text=True,timeout=20,check=False)
                 if image_check.returncode:
                     raise EvaluationError("pre-pull the digest-pinned verifier image before paid execution")
-                results=[run_one(t,a.mode,a.harness,a.image,a.budget_cents) for t in selected]
+                version=subprocess.run([a.harness,"--version"],capture_output=True,
+                                       text=True,timeout=15,check=False)
+                if version.returncode or not version.stdout.strip():
+                    raise EvaluationError("could not identify installed harness version")
                 result={"suite":"openass-coding-v1","mode":a.mode,"harness":a.harness,
-                        "model_version":a.model_version,"task_ids":[t["id"] for t in selected],
+                        "model_version":a.model_version,"harness_version":version.stdout.strip()[:256],
+                        "budget_cents":a.budget_cents,"verifier_image":a.image,
+                        "task_ids":[t["id"] for t in selected],"manifest_sha256":manifest_digest(selected),
                         "starter_sha256":hashlib.sha256(STARTER.encode()).hexdigest(),
-                        "results":results}
-                if a.out:a.out.write_text(json.dumps(result,indent=2)+"\n")
+                        "status":"partial","results":[]}
+                if a.out:write_checkpoint(a.out,result)
+                for task in selected:
+                    result["results"].append(run_one(task,a.mode,a.harness,a.image,a.budget_cents))
+                    if a.out:write_checkpoint(a.out,result)
+                result["status"]="complete"
+                if a.out:write_checkpoint(a.out,result)
         print(json.dumps(result,indent=2))
     except (EvaluationError,sandbox.SandboxError,live_smoke.LiveSmokeError,
             harness.HarnessError,OSError,ValueError,subprocess.TimeoutExpired) as exc:

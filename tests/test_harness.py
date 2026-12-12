@@ -28,6 +28,16 @@ class HarnessTests(unittest.TestCase):
         self.assertIn("--worktree",harness.command("hermes","write-branch"))
         self.assertIn("--checkpoints",harness.command("hermes","write-branch"))
         self.assertNotIn("--yolo",harness.command("hermes","write-branch"))
+    def test_hermes_usage_file_is_global_and_confined(self):
+        path=".openass/runs/task-2.usage.json"
+        argv=harness.command("hermes","write-branch",usage_file=path)
+        self.assertEqual(argv[1:3],["--usage-file",path])
+        self.assertEqual(argv[3:6],["chat","--oneshot","--query-file"])
+        with self.assertRaises(harness.HarnessError):
+            harness.command("codex","write-branch",usage_file=path)
+        with self.assertRaises(harness.HarnessError):
+            harness.command("hermes","write-branch",usage_file="../usage.json")
+
     def test_claude_native_dollar_cap(self):
         argv=harness.command("claude","write-branch",budget_cents=125)
         self.assertEqual(argv[argv.index("--max-budget-usd")+1],"1.25")

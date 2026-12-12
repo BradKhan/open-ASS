@@ -1,0 +1,11 @@
+# Example only; merge into one dedicated Hermes profile after the live pilot is approved.
+# Store OPENASS_BRIDGE_TOKEN in that profile's protected environment, never in Git.
+mcp_servers:
+  openass:
+    url: "https://REPLACE_WITH_APPROVED_WORKER/mcp"
+    headers:
+      Authorization: "Bearer ${OPENASS_BRIDGE_TOKEN}"
+    tools:
+      include:
+        - openass_workspace_discover
+        - openass_workspace_check

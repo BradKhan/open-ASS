@@ -97,6 +97,27 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(r["status"],"dry-run")
         self.assertEqual(lifecycle.show(self.db,self.task)["state"],"ready")
         self.assertEqual(lifecycle.show(self.db,self.task)["spent"],0)
+    def test_dry_run_reports_context_budget_without_mutating(self):
+        self.enter(self.runtime(SIMPLE))
+        with patch.object(supervisor.harness,"make_prompt",return_value="x"*1000):
+            result=supervisor.run(self.db,self.task,"codex","engineer","worker",
+                                  root=ROOT,reserve_cents=20,context_budget_tokens=10,
+                                  context_reserve_tokens=2)
+        self.assertEqual(result["status"],"dry-run")
+        self.assertFalse(result["context_budget"]["within_budget"])
+        self.assertEqual(lifecycle.show(self.db,self.task)["state"],"ready")
+        self.assertIsNone(supervisor.previous(self.db,self.task))
+
+    def test_context_budget_blocks_paid_execution_before_claim(self):
+        self.enter(self.runtime(SIMPLE))
+        with patch.object(supervisor.harness,"make_prompt",return_value="x"*1000):
+            with self.assertRaisesRegex(supervisor.SupervisorError,"context budget exceeded"):
+                supervisor.run(self.db,self.task,"codex","engineer","worker",root=ROOT,
+                               reserve_cents=20,execute=True,ack_unmetered=True,
+                               context_budget_tokens=10,context_reserve_tokens=2)
+        self.assertEqual(lifecycle.show(self.db,self.task)["state"],"ready")
+        self.assertIsNone(supervisor.previous(self.db,self.task))
+
     def test_refuses_unmetered_execution_without_ack(self):
         self.enter(self.runtime(SIMPLE))
         with self.assertRaisesRegex(supervisor.SupervisorError,"ack-unmetered"):
@@ -109,6 +130,8 @@ class SupervisorTests(unittest.TestCase):
                          root=ROOT,reserve_cents=50,execute=True,ack_unmetered=True)
         self.assertEqual(r["status"],"verifying")
         self.assertEqual(r["exit_code"],0)
+        self.assertRegex(r["context_bundle_sha256"], r"^[a-f0-9]{64}$")
+        self.assertGreater(r["estimated_context_tokens"], 0)
         self.assertIn("stdout_sha256",r)
         self.assertNotIn("stdout",r)
         actual=lifecycle.show(self.db,self.task)
@@ -169,6 +192,114 @@ class SupervisorTests(unittest.TestCase):
                               reserve_cents=50,execute=True,ack_unmetered=True)
         self.assertEqual(result["provider_reported_cost_cents"],12)
         self.assertEqual(result["status"],"verifying")
+
+    def test_codex_turn_usage_includes_cached_input_and_multiple_turns(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "codex.jsonl"
+            path.write_text(
+                json.dumps({"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":70,"output_tokens":20,"reasoning_output_tokens":4}}) + "\n" +
+                json.dumps({"type":"turn.completed","usage":{"input_tokens":50,"cached_input_tokens":10,"output_tokens":5}}) + "\n" +
+                json.dumps({"type":"item.started","item":{"type":"mcp_tool_call"}}) + "\n")
+            usage = supervisor.usage_from_output(path, "codex")
+            self.assertEqual(usage["provider"], "openai")
+            self.assertEqual(usage["tokens"], {"input":150,"output":25,"total":175,"cache_read":80,"cache_write":0,"reasoning":4})
+            self.assertEqual(usage["turns"], 2)
+            self.assertEqual(usage["tool_calls"], 1)
+
+    def test_codex_usage_includes_early_turns_after_long_event_history(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "codex-long.jsonl"
+            events = [
+                {"type":"turn.completed","usage":{"input_tokens":123,"cached_input_tokens":80,"output_tokens":9}}
+            ]
+            events.extend({"type":"item.started","item":{"type":"reasoning","index":i}} for i in range(225))
+            path.write_text("\n".join(json.dumps(event) for event in events) + "\n")
+            usage = supervisor.usage_from_output(path, "codex")
+            self.assertEqual(usage["turns"], 1)
+            self.assertEqual(usage["tokens"]["input"], 123)
+            self.assertEqual(usage["tokens"]["cache_read"], 80)
+
+    def test_claude_pretty_json_usage_is_parsed_as_one_document(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "claude-pretty.json"
+            path.write_text(json.dumps({
+                "total_cost_usd":0.12,"model":"claude-sonnet-4-6","num_turns":3,
+                "usage":{"input_tokens":100,"cache_read_input_tokens":50,
+                         "cache_creation_input_tokens":10,"output_tokens":20}
+            },indent=2))
+            usage = supervisor.usage_from_output(path, "claude")
+            self.assertEqual(usage["provider_cost_cents"], 12)
+            self.assertEqual(usage["tokens"]["input"], 160)
+            self.assertEqual(usage["tokens"]["output"], 20)
+
+    def test_hermes_usage_file_includes_auxiliary_inference(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "hermes.jsonl"
+            report = Path(folder) / "usage.json"
+            output.write_text(
+                json.dumps({"type":"tool_use"}) + "\n" +
+                json.dumps({"type":"result","provider":"openrouter","model":"openai/gpt-5.5","num_turns":3}) + "\n")
+            report.write_text(json.dumps({
+                "input_tokens":1000,"output_tokens":200,"cache_read_tokens":800,
+                "cache_write_tokens":20,"reasoning_tokens":30,"estimated_cost_usd":0.01,
+                "api_calls":3,"provider":"openrouter","model":"openai/gpt-5.5",
+                "auxiliary":{"input_tokens":40,"output_tokens":5,"cache_read_tokens":10,
+                             "cache_write_tokens":0,"reasoning_tokens":2,
+                             "estimated_cost_usd":0.002,"api_calls":1},
+                "total_including_auxiliary":{"estimated_cost_usd":0.012,
+                                             "total_tokens":1245,"api_calls":4}
+            }))
+            usage = supervisor.usage_from_output(output,"hermes",report)
+            self.assertIsNone(usage["provider_cost_cents"])
+            self.assertEqual(usage["estimated_cost_cents"],2)
+            self.assertEqual(usage["api_calls"],4)
+            self.assertEqual(usage["usage_source"],"hermes-usage-file")
+            self.assertEqual(usage["usage_coverage"],"main-plus-auxiliary")
+            self.assertEqual(usage["tokens"],{"input":1040,"output":205,"total":1245,
+                                              "cache_read":810,"cache_write":20,"reasoning":32})
+            self.assertEqual(usage["tool_calls"],1)
+            missing_stdout = Path(folder) / "missing.stdout"
+            auxiliary_only = supervisor.usage_from_output(missing_stdout,"hermes",report)
+            self.assertEqual(auxiliary_only["api_calls"],4)
+            self.assertEqual(auxiliary_only["tokens"]["total"],1245)
+
+    def test_supervisor_requests_hermes_usage_file(self):
+        self.enter(self.runtime(SIMPLE))
+        result=supervisor.run(self.db,self.task,"hermes","engineer","worker",
+                              root=ROOT,reserve_cents=20,execute=True,ack_unmetered=True)
+        self.assertEqual(result["status"],"verifying")
+        call=supervisor.harness.command.call_args_list[-1]
+        self.assertIn(".openass/runs/",call.kwargs["usage_file"])
+        self.assertTrue(call.kwargs["usage_file"].endswith(".usage.json"))
+
+    def test_claude_usage_adds_cached_tokens_to_input_total(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "claude.json"
+            path.write_text(json.dumps({
+                "total_cost_usd":0.12,"model":"claude-sonnet-4-6","num_turns":3,
+                "usage":{"input_tokens":100,"cache_read_input_tokens":50,
+                         "cache_creation_input_tokens":10,"output_tokens":20}
+            }))
+            usage = supervisor.usage_from_output(path, "claude")
+            self.assertEqual(usage["provider_cost_cents"], 12)
+            self.assertEqual(usage["provider"], "anthropic")
+            self.assertEqual(usage["tokens"], {"input":160,"output":20,"total":180,
+                                               "cache_read":50,"cache_write":10,"reasoning":0})
+
+    def test_hermes_usage_keeps_estimated_cost_separate(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "hermes.jsonl"
+            path.write_text(json.dumps({
+                "type":"result","provider":"openrouter","model":"test-model","num_turns":2,
+                "tokens":{"input":100,"output":20,"total":140,"cache_read":15,
+                          "cache_write":5,"reasoning":3},
+                "estimated_cost_usd":0.03
+            }))
+            usage = supervisor.usage_from_output(path, "hermes")
+            self.assertIsNone(usage["provider_cost_cents"])
+            self.assertEqual(usage["estimated_cost_cents"], 3)
+            self.assertEqual(usage["tokens"], {"input":120,"output":20,"total":140,
+                                               "cache_read":15,"cache_write":5,"reasoning":3})
 
     def test_cost_overrun_rejects_verification(self):
         self.enter(self.runtime("import sys,json;sys.stdin.read();print(json.dumps({'total_cost_usd':0.5}))"))

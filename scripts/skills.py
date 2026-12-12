@@ -553,7 +553,7 @@ def main():
     sub.add_parser("list")
     sub.add_parser("check")
     sub.add_parser("audit")
-    for op in ("plan", "install"):
+    for op in ("plan", "install", "sync-harnesses"):
         p = sub.add_parser(op)
         p.add_argument("--profile", action="append", default=[])
         p.add_argument("--skill", action="append", default=[])
@@ -574,6 +574,14 @@ def main():
         elif args.cmd == "install":
             names = install(selected(catalog, args.profile, args.skill))
             print("Installed pinned skill bundles as non-executable data; runtime dependencies remain separate: " + ", ".join(names))
+        elif args.cmd == "sync-harnesses":
+            try:
+                from scripts import skills_harness_sync
+            except ModuleNotFoundError:
+                import skills_harness_sync
+            results = skills_harness_sync.sync(selected(catalog, args.profile, args.skill))
+            print("Mirrored pinned skills to Claude Code and Hermes: " +
+                  ", ".join(item["id"] for item in results))
     except (SkillError, OSError, KeyError, TypeError, ValueError, json.JSONDecodeError, HTTPError, URLError) as exc:
         print("skills: " + str(exc), file=sys.stderr)
         sys.exit(1)

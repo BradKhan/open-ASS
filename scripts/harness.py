@@ -18,9 +18,13 @@ ROOT=Path(__file__).resolve().parents[1]
 HARNESSES={"codex":"codex","claude":"claude","hermes":"hermes"}
 class HarnessError(ValueError): pass
 
-def command(harness,mode,budget_cents=None):
+def command(harness,mode,budget_cents=None,usage_file=None):
     if harness not in HARNESSES or mode not in ("read","write-branch"):
         raise HarnessError("unknown harness or mode")
+    if usage_file is not None:
+        path=Path(usage_file)
+        if harness!="hermes" or path.is_absolute() or not path.parts or any(part in ("",".","..") for part in path.parts) or "\x00" in str(usage_file):
+            raise HarnessError("usage file must be a confined relative Hermes path")
     if harness=="codex":
         return ["codex","exec","--json","--sandbox",
                 "read-only" if mode=="read" else "workspace-write","-"]
@@ -34,8 +38,11 @@ def command(harness,mode,budget_cents=None):
         return result
     # Hermes --safe-mode removes AGENTS.md, hooks, skills and MCP. Never use
     # it as a read-only policy! Constrain tools and host sandbox separately.
-    result=["hermes","chat","--oneshot","--query-file","-",
-            "--format","stream-json","--max-turns","16"]
+    result=["hermes"]
+    if usage_file is not None:
+        result += ["--usage-file",str(usage_file)]
+    result += ["chat","--oneshot","--query-file","-",
+               "--format","stream-json","--max-turns","16"]
     if mode=="read":
         result+=["--toolsets","skills"]
     else:

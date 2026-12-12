@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "source": "https://github.com/openai/mcpfs",
+  "revision": "48b359f59fb58b7d679594d42dadaa205fd2e62c",
+  "license": "Apache-2.0",
+  "status": "experimental",
+  "build_argv": [
+    "cargo",
+    "build",
+    "--workspace",
+    "--locked",
+    "--release"
+  ],
+  "binary": "mcpfs-fusefs",
+  "transport": "stdio",
+  "target": "scripts/mcp_server.py"
+}
