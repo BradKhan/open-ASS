@@ -4,24 +4,99 @@
   "title": "Open ASS provider-neutral GenAI usage record",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "timestamp", "run", "attributes", "cost"],
+  "required": [
+    "schema_version",
+    "timestamp",
+    "run",
+    "attributes",
+    "cost"
+  ],
   "properties": {
-    "schema_version": {"const": "1.0"},
-    "timestamp": {"type": "string", "format": "date-time"},
+    "schema_version": {
+      "const": "1.0"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
     "run": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "status"],
+      "required": [
+        "id",
+        "status"
+      ],
       "properties": {
-        "id": {"type": "string", "minLength": 1, "maxLength": 160},
-        "task_id": {"type": ["string", "null"]},
-        "mode": {"enum": ["baseline", "openass", "production", null]},
-        "harness": {"enum": ["codex", "claude", "hermes", "other", null]},
-        "status": {"enum": ["completed", "failed", "cancelled", "unknown"]},
-        "accepted": {"type": ["boolean", "null"]},
-        "duration_ms": {"type": ["integer", "null"], "minimum": 0},
-        "tool_calls": {"type": ["integer", "null"], "minimum": 0},
-        "human_interventions": {"type": ["integer", "null"], "minimum": 0}
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "task_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "baseline",
+            "openass",
+            "production",
+            null
+          ]
+        },
+        "harness": {
+          "enum": [
+            "codex",
+            "claude",
+            "hermes",
+            "other",
+            null
+          ]
+        },
+        "status": {
+          "enum": [
+            "completed",
+            "failed",
+            "cancelled",
+            "unknown"
+          ]
+        },
+        "accepted": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "duration_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "tool_calls": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "human_interventions": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "api_calls": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
       }
     },
     "attributes": {
@@ -33,32 +108,94 @@
         "gen_ai.usage.output_tokens"
       ],
       "properties": {
-        "gen_ai.provider.name": {"type": "string", "minLength": 1},
-        "gen_ai.request.model": {"type": "string", "minLength": 1},
-        "gen_ai.usage.input_tokens": {"type": "integer", "minimum": 0},
-        "gen_ai.usage.output_tokens": {"type": "integer", "minimum": 0},
-        "gen_ai.usage.cache_read.input_tokens": {"type": "integer", "minimum": 0},
-        "gen_ai.usage.cache_write.input_tokens": {"type": "integer", "minimum": 0},
-        "gen_ai.usage.reasoning.output_tokens": {"type": "integer", "minimum": 0}
+        "gen_ai.provider.name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "gen_ai.request.model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "gen_ai.usage.input_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "gen_ai.usage.output_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "gen_ai.usage.cache_read.input_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "gen_ai.usage.cache_write.input_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "gen_ai.usage.reasoning.output_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "openass.usage.source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96
+        },
+        "openass.usage.coverage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96
+        }
       },
       "additionalProperties": true
     },
     "cost": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["amount", "currency", "source"],
+      "required": [
+        "amount",
+        "currency",
+        "source"
+      ],
       "properties": {
-        "amount": {"type": ["number", "null"], "minimum": 0},
-        "currency": {"const": "USD"},
-        "source": {"enum": ["provider", "gateway", "estimated", "unknown"]}
+        "amount": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "currency": {
+          "const": "USD"
+        },
+        "source": {
+          "enum": [
+            "provider",
+            "gateway",
+            "estimated",
+            "unknown"
+          ]
+        }
       }
     },
     "context": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "bundle_sha256": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
-        "estimated_tokens": {"type": ["integer", "null"], "minimum": 0}
+        "bundle_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "estimated_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
       }
     }
   }
