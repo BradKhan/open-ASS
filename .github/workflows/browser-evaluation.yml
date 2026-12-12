@@ -24,6 +24,7 @@ jobs:
           npm init -y >/dev/null
           npm install --ignore-scripts --no-audit --no-fund --no-save --package-lock=false "axe-core@$AXE_VERSION"
           cd "$GITHUB_WORKSPACE"
+          # browser_probe confines every input and artifact to the selected project root.
           mkdir -p .openass/ci-runtime
           cp /tmp/openass-axe/node_modules/axe-core/axe.min.js .openass/ci-runtime/axe.min.js
       - name: Test real Chromium and axe against valid and invalid fixtures
