@@ -38,7 +38,9 @@ class MCPProtocolTests(unittest.TestCase):
         replies=[json.loads(p) for p in out.getvalue().splitlines()]
         self.assertEqual(len(replies),3)
         self.assertEqual(replies[1]["error"]["code"],-32000)
-        self.assertEqual(len(replies[2]["result"]["tools"]),3)
+        tools = replies[2]["result"]["tools"]
+        self.assertIn("openass_efficiency_plan", {tool["name"] for tool in tools})
+        self.assertEqual(len(tools),4)
 
     def test_oversized_input_drained_without_losing_next_message(self):
         bad='{"jsonrpc":"2.0","id":1,"method":"ping","noise":"'+("x"*(mcp_server.MAX_LINE+42))+'"}\n'
