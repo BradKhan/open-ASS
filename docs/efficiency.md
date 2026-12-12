@@ -7,6 +7,7 @@ Open ASS treats efficiency as an engineering property, not a prompt-writing tric
 | Capability | Implementation | Boundary |
 | --- | --- | --- |
 | Role-specific context plan | openass efficiency plan and MCP openass_efficiency_plan | Measures the serialized Open ASS handoff, not hidden provider instructions or tool schemas |
+| Execution budget gate | supervisor run and dispatch --context-budget-tokens | Blocks inference before task claim when the measured Open ASS prompt exceeds the usable explicit budget |
 | Token estimate | UTF-8 byte heuristic | Advisory only; never represented as exact |
 | Exact local tokenizer | Optional tiktoken for models it explicitly recognizes | Not a Claude or Gemini tokenizer |
 | Provider-neutral usage contract | contracts/usage.schema.json | OpenTelemetry GenAI attribute names |
@@ -17,6 +18,7 @@ Open ASS treats efficiency as an engineering property, not a prompt-writing tric
 ## Commands
 
     python3 scripts/openass.py efficiency plan engineer --budget-tokens 12000 --reserve-tokens 2000 --working src/auth.py
+    python3 scripts/openass.py dispatch TASK --harness codex --actor agent --context-budget-tokens 16000 --context-reserve-tokens 4000 --execute --ack-unmetered
     python3 -m pip install tiktoken
     python3 scripts/openass.py efficiency plan engineer --budget-tokens 12000 --tokenizer tiktoken --model gpt-5.5
     python3 scripts/openass.py efficiency record --provider anthropic --model claude-sonnet-4-6 --harness claude --input-tokens 18000 --cache-read-input-tokens 12000 --cache-write-input-tokens 2000 --output-tokens 900 --cost-usd 0.042 --cost-source provider --duration-ms 42000
@@ -69,7 +71,7 @@ The legacy openai/skills repository is deprecated and is not an Open ASS depende
 - Context estimates exclude provider-owned system prompts, hidden tool schemas, multimodal payloads, and runtime-added context.
 - Provider telemetry may omit auxiliary calls or report estimated rather than billed cost. Keep source and coverage visible.
 - Local supervisor attempts contain only the usage reported by the invoked CLI. Missing usage is not zero usage.
-- MCP planning is read-only. It does not force a harness to load the plan or enforce provider context windows.
+- MCP planning is read-only. It does not force a harness to load the plan. The supervisor can enforce an explicit ceiling against the actual Open ASS prompt, but provider system prompts, hidden tool schemas and runtime context remain outside the measured scope; reserve tokens for them.
 - Cloudflare AI Gateway costs are estimates where provider responses expose token/model metadata. Reconcile billed costs with the provider account.
 - Cloudflare Workflows and Sandboxes are optional execution adapters, not core dependencies.
 
