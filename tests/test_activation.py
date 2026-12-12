@@ -49,7 +49,7 @@ class ActivationTests(unittest.TestCase):
                 path.symlink_to(ROOT/".agents/skills/task-contract",target_is_directory=True)
                 p=activation.select("Rewrite copy",root=root)
                 self.assertEqual(p["skill_ids"],[])
-                self.assertEqual(p["missing_skill_ids"],["humanizer"])
+                self.assertEqual(p["missing_skill_ids"],["humanizer","efficient-context"])
     def test_manual_skill_file_cannot_bypass_install_provenance(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
