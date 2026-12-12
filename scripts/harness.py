@@ -23,7 +23,7 @@ def command(harness,mode,budget_cents=None,usage_file=None):
         raise HarnessError("unknown harness or mode")
     if usage_file is not None:
         path=Path(usage_file)
-        if harness!="hermes" or path.is_absolute() or not path.parts or any(part in ("",".","..") for part in path.parts) or "\\x00" in str(usage_file):
+        if harness!="hermes" or path.is_absolute() or not path.parts or any(part in ("",".","..") for part in path.parts) or "\x00" in str(usage_file):
             raise HarnessError("usage file must be a confined relative Hermes path")
     if harness=="codex":
         return ["codex","exec","--json","--sandbox",
