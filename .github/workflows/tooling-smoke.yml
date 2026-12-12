@@ -31,14 +31,19 @@ jobs:
             {"jsonrpc":"2.0","id":1,"method":"initialize","params":{}},
             {"jsonrpc":"2.0","method":"notifications/initialized"},
             {"jsonrpc":"2.0","id":2,"method":"tools/list"},
-            {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"openass_agent_plan","arguments":{"role":"reviewer"}}}
+            {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"openass_agent_plan","arguments":{"role":"reviewer"}}},
+            {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"openass_efficiency_plan","arguments":{"role":"engineer","budget_tokens":100000}}}
           ]
           proc = subprocess.run([sys.executable,"scripts/mcp_server.py"],input="".join(json.dumps(r)+"\n" for r in requests),text=True,capture_output=True,timeout=15,check=True)
           replies = [json.loads(line) for line in proc.stdout.splitlines()]
-          assert len(replies) == 3, replies
+          assert len(replies) == 4, replies
           assert replies[0]["result"]["protocolVersion"] == "2025-06-18"
-          assert len(replies[1]["result"]["tools"]) == 3
+          tool_names = {tool["name"] for tool in replies[1]["result"]["tools"]}
+          assert "openass_efficiency_plan" in tool_names
           assert not replies[2]["result"]["isError"]
+          assert not replies[3]["result"]["isError"]
+          efficiency = json.loads(replies[3]["result"]["content"][0]["text"])
+          assert efficiency["budget"]["within_budget"]
           print("MCP subprocess smoke PASS")
           PY
       - name: Exercise opt-in hooks configuration
