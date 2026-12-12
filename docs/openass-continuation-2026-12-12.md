@@ -1,0 +1,28 @@
+# Open ASS continuation checkpoint: 2026-12-12
+
+Canonical scope: draft PR #59, feat/efficiency-control-plane-v1, stacked on PR #54/design/53-universal-quality-gates. Review issue #49 and related accepted contracts before implementing. Latest verified head before this documentation commit: 1c54b21b680c1cc4a3b0ad118f961f34055d20b3, all eight PR workflows passed. Do not conflate CI with live integration, independent review or empirical superiority. No merge, paid benchmark or production deployment performed.
+
+## Prior decisions retained
+- Provider-neutral engineering and quality framework: real requirements, risk tiers, independent acceptance, secure pinned skill supply chain, actual design/copy/IA/strategy acceptance and visual QA, project-root boundaries and existing project policies. Owner instructions authorize scoped implementation without requiring manual hash entry; independent quality acceptance and production-release authority remain distinct.
+- Context budgets and measured usage: Codex, Claude, Hermes normalization, private ledger, estimates vs provider counts, native CLI compatibility, bounded MCP planner, context selection instead of compulsory reading. Benchmark checkpoints exist; automatic resumption and real-project comparative effectiveness do not.
+- ICM is first-class: use filesystem routing and stage contracts; integrate pinned RinDig/icm-architect (MIT) and openai/mcpfs (Apache-2.0) under their upstream terms, preserve licenses, avoid redundant documents, adapt to discovered project structure. MCPFS remains planner-only until live disposable Linux mount and compatibility tests. Prefer repository-native discovery or hosted execution when local shell unavailable.
+- Reuse GitHub, Cloudflare, existing execution infrastructure and Neon only where relational requirements warrant. Cloudflare Computer/Agent Skills, Code Mode/Dynamic Workers, Browser Run, Agents SDK, Sandbox, Durable Objects/Workflows, AI Gateway, Workers AI, AI Search, Artifacts and R2 are concrete capabilities to evaluate; avoid duplicate services and another orchestration loop.
+- Hermes preferred for owner's fleet and custom UI; portable harness support unchanged. Approved interface reference: docs/design/hermes-operating-environment.svg and docs/design/hermes-operating-environment.md.
+- Context Hub and Humetheus integration: retain OKF/ICM authority, owner binding, scoped retrieval, delivery versus consumption receipts, provenance and correction/revocation propagation. Validate a real attributed bundle across runtimes and reject restricted sources. Do not mirror private memory into public project files. These are integration requirements, not completed evidence.
+
+## Ordered backlog and exit criteria
+| Phase | Current evidence | Unfinished acceptance |
+| --- | --- | --- |
+| 1 Hosted execution | Worker read-only pinned snapshot, deterministic local/HTTP receipts and stateless MCP; negative tests and CI pass | live authorized shell-less invocation, official MCP client and actual Hermes profile, deployment/account entitlements, native Computer workspace and Code Mode operation with equivalent receipt; actual tenant separation, bounded limits and review |
+| 2 Adaptive ICM onboarding | route registry, pinned skills, static planner | discover real TS/Python/mixed-stack projects; minimal packs, unknowns, selective retrieval, fresh-agent walk, measured overhead; preserve target project authority |
+| 3 Durable execution | atomic benchmark checkpoints; existing local supervisor | kill/resume before and after side effects; stable run identity, receipts, reconciliation, replay, cancellation, deadlines, budget enforcement; no duplicate effects |
+| 4 Comparative evaluation | synthetic prompt-only control, telemetry | preregister held-out real projects, matched native/minimal ICM/full Open ASS arms and ablations, pinned observed models, entire-agent sandbox, repeated trials; count failed runs, human intervention, accepted outcomes, time, usage and cost |
+| 5 Adaptive specialization | curated skills and keyword roles | evidence-driven routing, actual skill execution, cross-harness and profile compatibility, scoped memory and correction tests; specialist benefit must be demonstrated |
+| 6 Consolidation | overlapping governance documented | remove redundant guidance and components without weakening enforceable policies; simplify installs/operation, evaluate upgrade/rollback and revocation |
+
+Browser capability and custom UI are parallel downstream consumers of phase 1 and phase 3; they do not replace or reorder the core framework release blockers. Start with a disposable browser fixture and actual live observation, not a polished but disconnected frontend. Do not mark a phase complete on a documentation commit.
+
+## Resume protocol
+Check exact PR head and CI, compare changes since this checkpoint, load only relevant ICM stage and accepted issue/spec, execute the next bounded acceptance step, record actual command results and limitations. Preserve the approved UI reference; changes to core IA or layout require explicit review. If interrupted, resume from latest verified commit and receipts rather than chat memory. Keep this checkpoint current as acceptance criteria change; it is a navigation and evidence index, not a replacement for canonical policy or specs.
+
+See docs/adversarial-review-2026-12-12.md, docs/portable-execution.md, and integrations/cloudflare-bridge/README.md for detailed findings and implementation. Cloudflare subscription inspection was blocked earlier; no live deployment or browser session is verified. Independent security review remains pending.

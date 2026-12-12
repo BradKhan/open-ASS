@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 237" width="1360" height="948" font-family="Arial, sans-serif" role="img" aria-label="Owner-approved Hermes agent operating environment concept, December 12 2026">
+<rect x="1" y="1" width="338" height="235" rx="8" fill="#111318" stroke="#45474e"/>
+<path d="M1 29 H339 M77 29 V236 M227 29 V211" stroke="#333640"/>
+<circle cx="13" cy="15" r="4" fill="#c79a59"/><text x="24" y="18" font-size="10" font-weight="600" fill="#e7e7e7">HERMES</text><text x="325" y="18" font-size="8" fill="#a3a3a3" text-anchor="end">● Connected</text>
+<text x="12" y="39" font-size="7.6" fill="#b4b6bc">Overview</text>
+<text x="12" y="57" font-size="7.6" fill="#b4b6bc">Conversations</text>
+<text x="12" y="75" font-size="7.6" fill="#b4b6bc">Agent fleet</text>
+<text x="12" y="93" font-size="7.6" fill="#b4b6bc">Tasks</text>
+<rect x="5" y="100" width="68" height="16" rx="3" fill="#c79a59" fill-opacity=".18"/><text x="12" y="111" font-size="7.6" fill="#e0b57b">Workspaces</text>
+<text x="12" y="129" font-size="7.6" fill="#b4b6bc">Browsers</text>
+<text x="12" y="147" font-size="7.6" fill="#b4b6bc">Knowledge</text>
+<text x="12" y="165" font-size="7.6" fill="#b4b6bc">Skills</text>
+<text x="12" y="183" font-size="7.6" fill="#b4b6bc">Approvals</text>
+<text x="12" y="201" font-size="7.6" fill="#b4b6bc">Usage</text>
+<text x="88" y="45" fill="#ededed" font-size="10" font-weight="600">Engineering workspace</text><text x="88" y="57" fill="#969aa4" font-size="7">Open ASS / Implementation</text>
+<rect x="87" y="67" width="132" height="89" rx="4" fill="#191c23" stroke="#383b43"/><text x="94" y="79" font-size="7.5" fill="#d7d7d7">Browser session · QA agent</text>
+<rect x="94" y="86" width="118" height="63" rx="3" fill="#f1f2f3"/><rect x="94" y="86" width="118" height="9" rx="2" fill="#ced1d5"/>
+<rect x="102" y="101" width="40" height="5" rx="1" fill="#303747"/><rect x="102" y="110" width="66" height="3" rx="1" fill="#9299a3"/><rect x="102" y="116" width="52" height="3" rx="1" fill="#9299a3"/><rect x="102" y="127" width="30" height="10" rx="3" fill="#ad8752"/><rect x="176" y="101" width="29" height="39" rx="3" fill="#b6bec7"/>
+<rect x="87" y="165" width="132" height="29" rx="4" fill="#191c23" stroke="#383b43"/><text x="94" y="177" fill="#dddddd" font-size="7.5">Agent activity</text><text x="94" y="187" fill="#8ec39a" font-size="7">✓ Verification completed</text>
+<text x="237" y="45" fill="#ededed" font-size="9" font-weight="600">Agent fleet</text>
+<rect x="235" y="54" width="97" height="22" rx="3" fill="#1b1e24" stroke="#343741"/><circle cx="242" cy="65" r="2.5" fill="#c79a59"/><text x="249" y="67" font-size="7.5" fill="#dedede">Orchestrator</text>
+<rect x="235" y="81" width="97" height="22" rx="3" fill="#1b1e24" stroke="#343741"/><circle cx="242" cy="92" r="2.5" fill="#72b687"/><text x="249" y="94" font-size="7.5" fill="#dedede">Engineer</text>
+<rect x="235" y="108" width="97" height="22" rx="3" fill="#1b1e24" stroke="#343741"/><circle cx="242" cy="119" r="2.5" fill="#72b687"/><text x="249" y="121" font-size="7.5" fill="#dedede">Researcher</text>
+<rect x="235" y="135" width="97" height="22" rx="3" fill="#1b1e24" stroke="#343741"/><circle cx="242" cy="146" r="2.5" fill="#9598a1"/><text x="249" y="148" font-size="7.5" fill="#dedede">QA reviewer</text>
+<rect x="235" y="166" width="97" height="28" rx="4" fill="#c79a59" fill-opacity=".12" stroke="#927347"/><text x="242" y="177" font-size="7" fill="#e0b57b">Human input required</text><text x="242" y="187" font-size="7" fill="#e5e5e5">Take browser control</text>
+<rect x="87" y="207" width="245" height="21" rx="4" fill="#1b1e24" stroke="#42454e"/><text x="95" y="220" font-size="8" fill="#9ca0aa">Direct your agents...</text>
+</svg>
