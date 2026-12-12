@@ -258,6 +258,10 @@ class SupervisorTests(unittest.TestCase):
             self.assertEqual(usage["tokens"],{"input":1040,"output":205,"total":1245,
                                               "cache_read":810,"cache_write":20,"reasoning":32})
             self.assertEqual(usage["tool_calls"],1)
+            missing_stdout = Path(folder) / "missing.stdout"
+            auxiliary_only = supervisor.usage_from_output(missing_stdout,"hermes",report)
+            self.assertEqual(auxiliary_only["api_calls"],4)
+            self.assertEqual(auxiliary_only["tokens"]["total"],1245)
 
     def test_supervisor_requests_hermes_usage_file(self):
         self.enter(self.runtime(SIMPLE))
