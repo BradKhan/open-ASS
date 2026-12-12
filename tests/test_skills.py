@@ -3,8 +3,10 @@ import base64
 import copy
 import hashlib
 import json
+import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from scripts import skills
@@ -50,6 +52,30 @@ def fixture():
 
 
 class SkillCatalogTests(unittest.TestCase):
+    def test_github_token_is_sent_only_to_api_host(self):
+        class Response:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, limit):
+                return b"{}"
+
+        class Opener:
+            def __init__(self):
+                self.requests = []
+            def open(self, request, timeout):
+                self.requests.append(request)
+                return Response()
+
+        opener = Opener()
+        with patch.dict(os.environ, {"GITHUB_TOKEN": "test-read-only-token"}):
+            with patch.object(skills.urllib.request, "build_opener", return_value=opener):
+                skills.fetch_bytes("https://api.github.com/repos/example/skills/git/trees/" + "a" * 40, 1024)
+                skills.fetch_bytes("https://raw.githubusercontent.com/example/skills/" + "a" * 40 + "/SKILL.md", 1024)
+        self.assertEqual(opener.requests[0].get_header("Authorization"), "Bearer test-read-only-token")
+        self.assertIsNone(opener.requests[1].get_header("Authorization"))
+
     def test_real_catalog(self):
         catalog = skills.load()
         self.assertGreaterEqual(len(catalog["skills"]), 30)
