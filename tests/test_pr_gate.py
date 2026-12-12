@@ -237,7 +237,7 @@ class VisualEvidenceGateTests(unittest.TestCase):
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(payload)
         (self.root / "design/evidence/42.json").write_text(json.dumps(self.evidence, indent=2) + "\n")
-        git(self.root, "add", "design/evidence/42.json")
+        git(self.root, "add", "design/evidence")
         git(self.root, "commit", "-qm", "refresh exact-source evidence after authorization")
         self.head_sha = git(self.root, "rev-parse", "HEAD")
         self.pull["head"]["sha"] = self.head_sha
