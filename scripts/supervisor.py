@@ -48,11 +48,14 @@ def _usd_cents(value):
 
 def usage_from_output(path, runtime, usage_file=None):
     """Normalize native CLI usage without inventing missing fields or losing long sessions."""
-    if not path.is_file() or path.stat().st_size > MAX_OUTPUT_BYTES:
-        return {"provider_cost_cents": None}
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except (UnicodeError, OSError):
+    raw = ""
+    stdout_available = path.is_file() and path.stat().st_size <= MAX_OUTPUT_BYTES
+    if stdout_available:
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except (UnicodeError, OSError):
+            stdout_available = False
+    if not stdout_available and (runtime != "hermes" or usage_file is None):
         return {"provider_cost_cents": None}
     events = []
     # Claude Code's --output-format json may be a pretty-printed single object.
