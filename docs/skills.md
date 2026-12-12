@@ -11,7 +11,7 @@ Open ASS installs third-party Agent Skills as pinned source bundles. A bundle ma
 | design-critique | Impeccable critique and Better Interface review |
 | design-domain-review | Separate accessibility, layout, writing, typography, color, UI, motion and viewport reviews |
 | design-motion | Emil design engineering, choreography, and motion review |
-| design-qa | Vercel technical adapter and Playwright browser verification |
+| design-qa | Vercel Web Design Guidelines and Playwright browser verification |
 
 Install the design profiles together:
 
@@ -43,7 +43,7 @@ The runtime installer requires the exact Node/npm versions in integrations/desig
     python3 scripts/openass.py design capture --url https://preview.example --task-id 42
     python3 scripts/openass.py design validate-evidence --evidence design/evidence/42.json --require-review
 
-Taste's finish gate is invoked manually. Open ASS does not install Claude, Codex, Hermes, shell, or Git hooks on the user's behalf. Its local state remains in ignored .taste-skill/ directories. Create and approve the task manifest before implementation or capture. The capture command requires that approved task and writes an evidence manifest at design/evidence/<issue>.json plus artifacts under design/evidence/<issue>/. Refero's live MCP is a separate connection. Vercel's guideline text remains reference-only and is fetched at its pinned Git revision into an ignored local cache.
+Taste's finish gate is invoked manually. Open ASS does not install Claude, Codex, Hermes, shell, or Git hooks on the user's behalf. Its local state remains in ignored .taste-skill/ directories. Create and approve the task manifest before implementation or capture. The capture command requires that approved task and writes an evidence manifest at design/evidence/<issue>.json plus artifacts under design/evidence/<issue>/. Refero's live MCP is a separate connection. The official Vercel Web Design Guidelines skill bundles its pinned command snapshot, so review works offline. Vercel React Best Practices includes its complete REFERENCE.md and rule set.
 
 ## GitHub API access
 
@@ -65,7 +65,7 @@ The universal workflow does not depend on those hooks. Open ASS provides its own
 - Each skill is bounded to 2,200 files, 8 MB per file, and 48 MB total. Downloads are bounded to four concurrent workers; installation never executes downloaded content.
 - Scripts are installed as data. They are only executed later through an explicit tool command, after source review and runtime installation.
 - Runtime package installation disables npm lifecycle scripts. Node/npm are not installed automatically.
-- Vercel Web Design Guidelines are represented by a project-authored adapter because the pinned upstream repository revision did not expose an explicit license file. The adapter directs the agent to the pinned source as reference-only and does not redistribute its text.
+- Vercel Web Design Guidelines and Vercel React Best Practices are pinned from the official vercel-labs/agent-skills repository. The guidelines bundle includes the exact offline command snapshot and the upstream README that declares MIT; the React bundle includes REFERENCE.md and all rule files. Both are installed as non-executable, hash-verified data.
 - A listed, installed, or planned skill is not proof it was used. Runtime doctor output and actual command results are the evidence.
 
 The catalog and source revisions are in integrations/skills.lock.json. Runtime versions are in integrations/design-runtime.lock.json.
