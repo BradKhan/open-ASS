@@ -357,13 +357,36 @@ def run(db,task_id,runtime,role,actor,root=ROOT,timeout=900,reserve_cents=0,
             +str(measured_context["budget"]["usable_tokens"]))
     if not ack_unmetered:
         raise SupervisorError("runtime has no proven hard dollar cap; pass --ack-unmetered to authorize")
+    usage_relative=None
+    expected_revision=snapshot["rev"]+1
+    if runtime=="hermes":
+        if Path(task_id).name!=task_id or task_id in ("",".","..") or "\\" in task_id or "\x00" in task_id:
+            raise SupervisorError("unsafe task identifier for Hermes usage artifact")
+        usage_relative=Path(".openass")/"runs"/f"{task_id}-{expected_revision}.usage.json"
+        cmd=harness.command(runtime,"write-branch",budget_cents=reserve_cents,
+                            usage_file=usage_relative.as_posix())
+        if backend=="container":
+            cmd=sandbox.wrap(cmd,root,container_image)
     safe_branch(root)
     if not shutil_which(cmd[0]):raise SupervisorError("agent CLI missing: "+cmd[0])
     directory=root/".openass"/"runs"
     if directory.is_symlink() or not directory.resolve().is_relative_to(root.resolve()):
         raise SupervisorError("unsafe runtime artifact directory")
-    directory.mkdir(parents=True,exist_ok=True)
-    rev=claim(db,task_id,actor,snapshot["rev"],reserve_cents,runtime)
+    directory.mkdir(parents=True,exist_ok=True,mode=0o700)
+    directory.chmod(0o700)
+    usage_path=(root/usage_relative) if usage_relative is not None else None
+    if usage_path is not None:
+        flags=os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,"O_NOFOLLOW",0)
+        fd=os.open(usage_path,flags,0o600)
+        os.close(fd)
+    try:
+        rev=claim(db,task_id,actor,snapshot["rev"],reserve_cents,runtime)
+    except BaseException:
+        if usage_path is not None:
+            usage_path.unlink(missing_ok=True)
+        raise
+    if rev!=expected_revision:
+        raise SupervisorError("task revision changed before usage artifact allocation")
     prefix=f"{task_id}-{rev}"
     result={"task":task_id,"attempt_revision":rev,"harness":runtime,"role":role,
             "budget_reservation_cents":reserve_cents,
@@ -412,8 +435,10 @@ def run(db,task_id,runtime,role,actor,root=ROOT,timeout=900,reserve_cents=0,
             status="stdin-failure"
         if outpath.stat().st_size>MAX_OUTPUT_BYTES or errpath.stat().st_size>MAX_OUTPUT_BYTES:
             status="output-limit"
-        usage=usage_from_output(outpath,runtime)
+        usage=usage_from_output(outpath,runtime,usage_path)
         result.update(usage)
+        if usage_path is not None and usage_path.is_file():
+            result["usage_file_sha256"]=digest(usage_path)
         result["provider_reported_cost_cents"]=usage.get("provider_cost_cents")
         if status=="failed" and code==0:
             status="verifying"
