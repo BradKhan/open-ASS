@@ -50,18 +50,20 @@ def usage_from_output(path, runtime):
     """Normalize native Codex, Claude Code and Hermes usage without inventing missing fields."""
     if not path.is_file() or path.stat().st_size > MAX_OUTPUT_BYTES:
         return {"provider_cost_cents": None}
+    events = []
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()[-200:]
+        # The supervisor already enforces a 5 MB output cap. Parse every bounded
+        # event so early completed turns are not silently lost in long sessions.
+        with path.open("r", encoding="utf-8") as stream:
+            for line in stream:
+                try:
+                    value = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(value, dict):
+                    events.append(value)
     except (UnicodeError, OSError):
         return {"provider_cost_cents": None}
-    events = []
-    for line in lines:
-        try:
-            value = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(value, dict):
-            events.append(value)
     result = {"provider_cost_cents": None}
     if runtime == "codex":
         turns = [x.get("usage", {}) for x in events
@@ -317,10 +319,11 @@ def run(db,task_id,runtime,role,actor,root=ROOT,timeout=900,reserve_cents=0,
     safe_branch(root)
     if not shutil_which(cmd[0]):raise SupervisorError("agent CLI missing: "+cmd[0])
     prompt=harness.make_prompt(role,root=root,include_skills=include_skills)
-    result["context_bundle_sha256"]=hashlib.sha256(prompt.encode("utf-8")).hexdigest()
-    result["estimated_context_tokens"]=efficiency.estimate_tokens(prompt)["tokens"]
-    # Criteria are mandatory context, not an instruction to change approval policy.
+    # Acceptance criteria are part of the actual handoff and therefore belong
+    # in its digest and token estimate.
     prompt += "\n\nACCEPTED ISSUE #"+str(snapshot["issue"])+":\n"+snapshot["criteria"]
+    context_bundle_sha256=hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+    estimated_context_tokens=efficiency.estimate_tokens(prompt)["tokens"]
     directory=root/".openass"/"runs"
     if directory.is_symlink() or not directory.resolve().is_relative_to(root.resolve()):
         raise SupervisorError("unsafe runtime artifact directory")
@@ -329,6 +332,8 @@ def run(db,task_id,runtime,role,actor,root=ROOT,timeout=900,reserve_cents=0,
     prefix=f"{task_id}-{rev}"
     result={"task":task_id,"attempt_revision":rev,"harness":runtime,"role":role,
             "budget_reservation_cents":reserve_cents,
+            "context_bundle_sha256":context_bundle_sha256,
+            "estimated_context_tokens":estimated_context_tokens,
             "provider_reported_cost_cents":None,
             "note":"Reservation is NOT measured spend; host must set actual provider billing limits."}
     process=None
