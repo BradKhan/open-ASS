@@ -10,6 +10,7 @@ import base64
 import fnmatch
 import hashlib
 import json
+import os
 import re
 import shutil
 import sys
@@ -144,7 +145,11 @@ def fetch_bytes(url, limit):
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme != "https" or parsed.hostname not in ("api.github.com", "raw.githubusercontent.com", "github.com"):
         raise SkillError("unapproved download host")
-    req = urllib.request.Request(url, headers={"User-Agent": "open-ass-pinned-skills/1", "Accept": "application/vnd.github+json"})
+    headers = {"User-Agent": "open-ass-pinned-skills/1", "Accept": "application/vnd.github+json"}
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if parsed.hostname == "api.github.com" and token:
+        headers["Authorization"] = "Bearer " + token
+    req = urllib.request.Request(url, headers=headers)
     class StrictRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, request, fp, code, msg, headers, newurl):
             destination = urllib.parse.urlparse(newurl)
