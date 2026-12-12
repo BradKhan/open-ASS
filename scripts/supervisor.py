@@ -19,15 +19,136 @@ from decimal import Decimal, InvalidOperation, ROUND_UP
 from pathlib import Path
 
 try:
-    from scripts import agents, harness, lifecycle, sandbox
+    from scripts import agents, efficiency, harness, lifecycle, sandbox
 except ModuleNotFoundError:
-    import agents, harness, lifecycle, sandbox
+    import agents, efficiency, harness, lifecycle, sandbox
 
 ROOT = Path(__file__).resolve().parents[1]
 class SupervisorError(ValueError): pass
 MAX_OUTPUT_BYTES = 5_000_000
 
-def usage_from_output(path,runtime):
+def _nonnegative(mapping, *keys):
+    for key in keys:
+        value = mapping.get(key) if isinstance(mapping, dict) else None
+        if type(value) is int and value >= 0:
+            return value
+    return 0
+
+
+def _usd_cents(value):
+    if isinstance(value, (int, float, str)) and not isinstance(value, bool):
+        try:
+            amount = Decimal(str(value))
+            if amount.is_finite() and 0 <= amount <= 100000:
+                return int((amount * 100).to_integral_value(rounding=ROUND_UP))
+        except (InvalidOperation, ValueError, OverflowError):
+            pass
+    return None
+
+
+def usage_from_output(path, runtime):
+    """Normalize native Codex, Claude Code and Hermes usage without inventing missing fields."""
+    if not path.is_file() or path.stat().st_size > MAX_OUTPUT_BYTES:
+        return {"provider_cost_cents": None}
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()[-200:]
+    except (UnicodeError, OSError):
+        return {"provider_cost_cents": None}
+    events = []
+    for line in lines:
+        try:
+            value = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            events.append(value)
+    result = {"provider_cost_cents": None}
+    if runtime == "codex":
+        turns = [x.get("usage", {}) for x in events
+                 if x.get("type") == "turn.completed" and isinstance(x.get("usage"), dict)]
+        if turns:
+            input_tokens = sum(_nonnegative(x, "input_tokens") for x in turns)
+            output_tokens = sum(_nonnegative(x, "output_tokens") for x in turns)
+            cache_read = sum(_nonnegative(x, "cached_input_tokens", "cache_read_input_tokens") for x in turns)
+            reasoning = sum(_nonnegative(x, "reasoning_output_tokens") for x in turns)
+            result.update(provider="openai", model="unknown", turns=len(turns),
+                          tokens={"input": input_tokens, "output": output_tokens,
+                                  "total": input_tokens + output_tokens, "cache_read": cache_read,
+                                  "cache_write": 0, "reasoning": reasoning},
+                          usage_source="codex-turn-completed")
+        result["tool_calls"] = sum(
+            1 for x in events if x.get("type") == "item.started" and
+            isinstance(x.get("item"), dict) and
+            x["item"].get("type") in ("mcp_tool_call", "command_execution", "tool_call"))
+        return result
+
+    if runtime == "hermes":
+        found = next((x for x in reversed(events) if x.get("type") == "result"), None)
+        if not isinstance(found, dict):
+            return result
+        token_data = found.get("tokens", {})
+        if isinstance(token_data, dict):
+            output_tokens = _nonnegative(token_data, "output")
+            total_tokens = _nonnegative(token_data, "total")
+            cache_read = _nonnegative(token_data, "cache_read")
+            cache_write = _nonnegative(token_data, "cache_write")
+            base_input = _nonnegative(token_data, "input")
+            input_tokens = max(0, total_tokens - output_tokens) if total_tokens else base_input + cache_read + cache_write
+            result["tokens"] = {
+                "input": input_tokens, "output": output_tokens,
+                "total": input_tokens + output_tokens, "cache_read": cache_read,
+                "cache_write": cache_write, "reasoning": _nonnegative(token_data, "reasoning")
+            }
+            result["usage_source"] = "hermes-result"
+        result["provider"] = found.get("provider") or next(
+            (x.get("provider") for x in events if x.get("type") == "system" and x.get("provider")), "unknown")
+        result["model"] = found.get("model") or next(
+            (x.get("model") for x in events if x.get("type") == "system" and x.get("model")), "unknown")
+        result["turns"] = _nonnegative(found, "num_turns")
+        result["tool_calls"] = sum(x.get("type") == "tool_use" for x in events)
+        result["estimated_cost_cents"] = _usd_cents(found.get("estimated_cost_usd"))
+        return result
+
+    if runtime == "claude":
+        found = next((x for x in reversed(events)
+                      if isinstance(x.get("usage"), dict) or "total_cost_usd" in x or "cost_usd" in x), None)
+        if not isinstance(found, dict):
+            return result
+        usage = found.get("usage", {})
+        if not isinstance(usage, dict):
+            usage = {}
+        model_usage = found.get("modelUsage", {})
+        if not isinstance(model_usage, dict):
+            model_usage = {}
+        base_input = _nonnegative(usage, "input_tokens")
+        cache_read = _nonnegative(usage, "cache_read_input_tokens")
+        cache_write = _nonnegative(usage, "cache_creation_input_tokens", "cache_write_input_tokens")
+        output_tokens = _nonnegative(usage, "output_tokens")
+        reasoning = _nonnegative(usage, "reasoning_tokens")
+        if not usage and model_usage:
+            for stats in model_usage.values():
+                if isinstance(stats, dict):
+                    base_input += _nonnegative(stats, "inputTokens", "input_tokens")
+                    cache_read += _nonnegative(stats, "cacheReadInputTokens", "cache_read_input_tokens")
+                    cache_write += _nonnegative(stats, "cacheCreationInputTokens", "cache_creation_input_tokens")
+                    output_tokens += _nonnegative(stats, "outputTokens", "output_tokens")
+        input_tokens = base_input + cache_read + cache_write
+        if input_tokens or output_tokens:
+            result["tokens"] = {
+                "input": input_tokens, "output": output_tokens,
+                "total": input_tokens + output_tokens, "cache_read": cache_read,
+                "cache_write": cache_write, "reasoning": reasoning
+            }
+            result["usage_source"] = "claude-result-usage"
+        result["provider"] = "anthropic"
+        result["model"] = found.get("model") or (next(iter(model_usage)) if model_usage else "unknown")
+        result["turns"] = _nonnegative(found, "num_turns")
+        result["provider_cost_cents"] = _usd_cents(found.get("total_cost_usd", found.get("cost_usd")))
+        return result
+    return result
+
+
+
     """Best-effort provider-reported amounts. Never equate to a hard billing cap."""
     if not path.is_file() or path.stat().st_size > MAX_OUTPUT_BYTES:
         return {"provider_cost_cents":None}
@@ -196,6 +317,8 @@ def run(db,task_id,runtime,role,actor,root=ROOT,timeout=900,reserve_cents=0,
     safe_branch(root)
     if not shutil_which(cmd[0]):raise SupervisorError("agent CLI missing: "+cmd[0])
     prompt=harness.make_prompt(role,root=root,include_skills=include_skills)
+    result["context_bundle_sha256"]=hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+    result["estimated_context_tokens"]=efficiency.estimate_tokens(prompt)["tokens"]
     # Criteria are mandatory context, not an instruction to change approval policy.
     prompt += "\n\nACCEPTED ISSUE #"+str(snapshot["issue"])+":\n"+snapshot["criteria"]
     directory=root/".openass"/"runs"
@@ -212,7 +335,8 @@ def run(db,task_id,runtime,role,actor,root=ROOT,timeout=900,reserve_cents=0,
     writer=None
     fed=None
     status="failed"
-    deadline=clock()+timeout
+    started=clock()
+    deadline=started+timeout
     try:
         outpath=directory/(prefix+".stdout")
         errpath=directory/(prefix+".stderr")
@@ -238,6 +362,7 @@ def run(db,task_id,runtime,role,actor,root=ROOT,timeout=900,reserve_cents=0,
                 heartbeat(db,task_id,rev)
                 sleep(0.25)
             code=process.wait()
+            result["duration_ms"]=max(0,int((clock()-started)*1000))
             if writer is not None:
                 writer.join(timeout=1)
         result.update(exit_code=code,stdout_sha256=digest(outpath),stderr_sha256=digest(errpath))

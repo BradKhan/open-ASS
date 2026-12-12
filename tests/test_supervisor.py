@@ -170,6 +170,48 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(result["provider_reported_cost_cents"],12)
         self.assertEqual(result["status"],"verifying")
 
+    def test_codex_turn_usage_includes_cached_input_and_multiple_turns(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "codex.jsonl"
+            path.write_text(
+                json.dumps({"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":70,"output_tokens":20,"reasoning_output_tokens":4}}) + "\n" +
+                json.dumps({"type":"turn.completed","usage":{"input_tokens":50,"cached_input_tokens":10,"output_tokens":5}}) + "\n" +
+                json.dumps({"type":"item.started","item":{"type":"mcp_tool_call"}}) + "\n")
+            usage = supervisor.usage_from_output(path, "codex")
+            self.assertEqual(usage["provider"], "openai")
+            self.assertEqual(usage["tokens"], {"input":150,"output":25,"total":175,"cache_read":80,"cache_write":0,"reasoning":4})
+            self.assertEqual(usage["turns"], 2)
+            self.assertEqual(usage["tool_calls"], 1)
+
+    def test_claude_usage_adds_cached_tokens_to_input_total(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "claude.json"
+            path.write_text(json.dumps({
+                "total_cost_usd":0.12,"model":"claude-sonnet-4-6","num_turns":3,
+                "usage":{"input_tokens":100,"cache_read_input_tokens":50,
+                         "cache_creation_input_tokens":10,"output_tokens":20}
+            }))
+            usage = supervisor.usage_from_output(path, "claude")
+            self.assertEqual(usage["provider_cost_cents"], 12)
+            self.assertEqual(usage["provider"], "anthropic")
+            self.assertEqual(usage["tokens"], {"input":160,"output":20,"total":180,
+                                               "cache_read":50,"cache_write":10,"reasoning":0})
+
+    def test_hermes_usage_keeps_estimated_cost_separate(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "hermes.jsonl"
+            path.write_text(json.dumps({
+                "type":"result","provider":"openrouter","model":"test-model","num_turns":2,
+                "tokens":{"input":100,"output":20,"total":140,"cache_read":15,
+                          "cache_write":5,"reasoning":3},
+                "estimated_cost_usd":0.03
+            }))
+            usage = supervisor.usage_from_output(path, "hermes")
+            self.assertIsNone(usage["provider_cost_cents"])
+            self.assertEqual(usage["estimated_cost_cents"], 3)
+            self.assertEqual(usage["tokens"], {"input":120,"output":20,"total":140,
+                                               "cache_read":15,"cache_write":5,"reasoning":3})
+
     def test_cost_overrun_rejects_verification(self):
         self.enter(self.runtime("import sys,json;sys.stdin.read();print(json.dumps({'total_cost_usd':0.5}))"))
         result=supervisor.run(self.db,self.task,"claude","engineer","worker",root=ROOT,
