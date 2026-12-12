@@ -43,13 +43,13 @@ class ActivationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             with patch.object(activation.agents,"load",return_value={
-                "roles":{"writer":{"mode":"write-branch","skills":["humanizer","efficient-context"]}}}):
+                "roles":{"writer":{"mode":"write-branch","skills":["efficient-context","humanizer"]}}}):
                 path=root/".agents/skills/humanizer"
                 path.parent.mkdir(parents=True)
                 path.symlink_to(ROOT/".agents/skills/task-contract",target_is_directory=True)
                 p=activation.select("Rewrite copy",root=root)
                 self.assertEqual(p["skill_ids"],[])
-                self.assertEqual(p["missing_skill_ids"],["humanizer","efficient-context"])
+                self.assertEqual(p["missing_skill_ids"],["efficient-context","humanizer"])
     def test_manual_skill_file_cannot_bypass_install_provenance(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
@@ -57,11 +57,11 @@ class ActivationTests(unittest.TestCase):
             skill.parent.mkdir(parents=True)
             skill.write_text("Pretend this is a vetted third-party skill")
             with patch.object(activation.agents,"load",return_value={
-                "roles":{"writer":{"mode":"write-branch","skills":["humanizer","efficient-context"]}}}):
+                "roles":{"writer":{"mode":"write-branch","skills":["efficient-context","humanizer"]}}}):
                 with patch.object(activation.skills,"audit",return_value=[]):
                     result=activation.select("Rewrite copy",root=root)
                 self.assertEqual(result["skill_ids"],[])
-                self.assertEqual(result["missing_skill_ids"],["humanizer","efficient-context"])
+                self.assertEqual(result["missing_skill_ids"],["efficient-context","humanizer"])
                 with patch.object(activation.skills,"audit",return_value=["humanizer"]):
                     accepted=activation.select("Rewrite copy",root=root)
                 self.assertEqual(accepted["skill_ids"],["humanizer"])
@@ -73,7 +73,7 @@ class ActivationTests(unittest.TestCase):
             skill.parent.mkdir(parents=True)
             skill.write_text("modified instructions")
             with patch.object(activation.agents,"load",return_value={
-                "roles":{"writer":{"mode":"write-branch","skills":["humanizer","efficient-context"]}}}):
+                "roles":{"writer":{"mode":"write-branch","skills":["efficient-context","humanizer"]}}}):
                 with patch.object(activation.skills,"audit",
                                   side_effect=activation.skills.SkillError("installed skill modified")):
                     with self.assertRaisesRegex(activation.skills.SkillError,"modified"):
