@@ -127,7 +127,7 @@ class VisualEvidenceGateTests(unittest.TestCase):
         }
         accessibility = {
             "violations": [],
-            "passes": [{"id": "color-contrast"}],
+            "passes": [{"id": "color-contrast", "viewport": width} for width in quality.DEFAULT_VIEWPORTS],
             "incomplete": [],
             "blockers": 0,
             "viewport_coverage": list(quality.DEFAULT_VIEWPORTS),

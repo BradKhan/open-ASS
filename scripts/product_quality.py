@@ -322,13 +322,21 @@ def verify_evidence(document, root=ROOT, expected_head_sha=None, require_review=
     if browser.get("target") != document.get("source_url"):
         raise QualityError("browser report target does not match evidence source_url")
     reduced = browser.get("reduced_motion")
-    if not isinstance(reduced, dict) or reduced.get("reduced_motion") is not True:
-        raise QualityError("reduced-motion behavior was not verified")
+    if (not isinstance(reduced, dict) or reduced.get("reduced_motion") is not True
+            or reduced.get("animations") != 0):
+        raise QualityError("reduced-motion behavior was not verified or animations remain active")
     blockers = [x for x in violations if isinstance(x, dict) and x.get("impact") in ("critical", "serious")]
     if blockers:
         raise QualityError("axe reports serious or critical WCAG violations")
-    if not isinstance(accessibility.get("passes"), list) or not accessibility["passes"]:
+    passes = accessibility.get("passes")
+    if not isinstance(passes, list) or not passes:
         raise QualityError("axe report contains no passing checks")
+    pass_viewports = {
+        item.get("viewport") for item in passes
+        if isinstance(item, dict) and type(item.get("viewport")) is int
+    }
+    if pass_viewports != set(DEFAULT_VIEWPORTS):
+        raise QualityError("axe report has no passing checks at every required viewport")
     review = document.get("review")
     if require_review:
         if not isinstance(review, dict) or review.get("reviewed") is not True:

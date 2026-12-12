@@ -23,7 +23,7 @@ jobs:
           cd /tmp/openass-axe
           npm init -y >/dev/null
           npm install --ignore-scripts --no-audit --no-fund --no-save --package-lock=false "axe-core@$AXE_VERSION"
-      - name: Test real Chromium and axe against valid and invalid fixtures
+      - name: Test real Chromium, axe, and reduced-motion enforcement
         run: |
           python3 - <<'PY'
           import json, subprocess
@@ -38,7 +38,11 @@ jobs:
           assert product_quality.verify_evidence(manifest,root,require_review=False)["status"]=="evidence-validated"
           invalid=browser_probe.probe(root/"tests/fixtures/invalid-page.html",axe,root/".openass/invalid",head)
           assert invalid["accessibility"]["violations"],invalid
-          print("Chromium and axe: valid fixture passed, defective fixture failed")
+          motion=browser_probe.probe(root/"tests/fixtures/invalid-motion.html",axe,root/".openass/motion",head)
+          assert not motion["browser"]["passed"],motion
+          assert motion["browser"]["reduced_motion"]["reduced_motion"] is True
+          assert motion["browser"]["reduced_motion"]["animations"] > 0,motion
+          print("Chromium and axe: valid fixture passed; accessibility and reduced-motion defects detected")
           PY
       - name: Failure-injection evaluation
         run: python3 scripts/adversarial_eval.py --out .openass/evaluation.json

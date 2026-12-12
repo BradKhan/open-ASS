@@ -251,12 +251,13 @@ def probe(source, axe, out, head_sha, viewports=DEFAULT_VIEWPORTS, task_id="manu
         and x.get("horizontal_overflow") is False and x.get("broken_images") == 0
         and x.get("font_errors") == 0
         for x in checks
-    ) and not page_errors and not failed_requests and not failed_responses
+    ) and not page_errors and not failed_requests and not failed_responses \
+        and reduced.get("reduced_motion") is True and reduced.get("animations") == 0
     browser_report = {
         "passed": browser_passed, "target": safe_url(target), "checks": checks,
         "console_errors": console_errors, "page_errors": page_errors,
         "failed_requests": failed_requests, "failed_responses": failed_responses, "reduced_motion": reduced,
-        "notes": "Console errors are reported for review. Page errors, failed requests, failed responses, overflow, broken images and font errors block."
+        "notes": "Console errors are reported for review. Page errors, failed requests, failed responses, overflow, broken images, font errors, and animations that ignore reduced motion block."
     }
     accessibility_report = {
         "violations": violations, "passes": passes, "incomplete": incomplete,

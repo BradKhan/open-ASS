@@ -37,7 +37,7 @@ def evidence_fixture(root):
     }
     accessibility = {
         "violations": [],
-        "passes": [{"id": "color-contrast"}],
+        "passes": [{"id": "color-contrast", "viewport": width} for width in q.DEFAULT_VIEWPORTS],
         "incomplete": [],
         "blockers": 0,
         "viewport_coverage": list(q.DEFAULT_VIEWPORTS),
@@ -274,6 +274,30 @@ class QualityTests(unittest.TestCase):
             browser_path.write_text(json.dumps(browser))
             document["artifacts"][0]["sha256"] = hashlib.sha256(browser_path.read_bytes()).hexdigest()
             with self.assertRaisesRegex(q.QualityError, "overflow, broken images or font errors"):
+                q.verify_evidence(document, root=root, require_review=False)
+
+    def test_evidence_rejects_animations_that_ignore_reduced_motion(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            document = evidence_fixture(root)
+            browser_path = root / "design/evidence/42/browser.json"
+            browser = json.loads(browser_path.read_text())
+            browser["reduced_motion"]["animations"] = 1
+            browser_path.write_text(json.dumps(browser))
+            document["artifacts"][0]["sha256"] = hashlib.sha256(browser_path.read_bytes()).hexdigest()
+            with self.assertRaisesRegex(q.QualityError, "animations remain active"):
+                q.verify_evidence(document, root=root, require_review=False)
+
+    def test_evidence_requires_axe_passes_at_every_viewport(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            document = evidence_fixture(root)
+            axe_path = root / "design/evidence/42/accessibility.json"
+            axe = json.loads(axe_path.read_text())
+            axe["passes"] = [item for item in axe["passes"] if item["viewport"] != 1440]
+            axe_path.write_text(json.dumps(axe))
+            document["artifacts"][1]["sha256"] = hashlib.sha256(axe_path.read_bytes()).hexdigest()
+            with self.assertRaisesRegex(q.QualityError, "every required viewport"):
                 q.verify_evidence(document, root=root, require_review=False)
 
     def test_evidence_requires_all_viewports_and_real_reports(self):

@@ -60,7 +60,7 @@ A missing tool or skill is recorded as **Not installed** or **Not run**. It is n
 - Do not replace existing geometry, brand marks, photography, copy, or design assets without explicit approval.
 - Keep the approved copy and facts intact. Any proposed copy change is a separately reviewable decision.
 - Responsive behavior is designed, not merely shrunk. Test 320, 390, 768, 1024, and 1440 CSS-pixel widths.
-- Motion must be purposeful, interruptible, and reduced-motion aware. Never use scroll hijacking or hide content behind animation.
+- Motion must be purposeful, interruptible, and reduced-motion aware. Browser evidence switches to `prefers-reduced-motion: reduce` and fails if animations remain active. Never use scroll hijacking or hide content behind animation.
 - Use the project's native framework and component idiom. Do not introduce a framework or UI kit for convenience.
 
 ## Critique and repair
