@@ -4,8 +4,11 @@ import json
 import struct
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 from pathlib import Path
 
+from scripts import design as design_cli
 from scripts import product_quality as q
 
 
@@ -184,6 +187,49 @@ class QualityTests(unittest.TestCase):
             document["approval"]["task_sha256"] = q.design_task_digest(document)
             result = q.validate_design_task(document, expected_issue=42, require_approved=True, root=root)
             self.assertEqual(result["authorization_mode"], "delegated_agent")
+
+    def test_task_authorize_cli_records_delegated_user_instruction(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "config").mkdir()
+            (root / "design/tasks").mkdir(parents=True)
+            design = b"# Project design authority\\n"
+            (root / "DESIGN.md").write_bytes(design)
+            (root / "config/owners.json").write_text(json.dumps({
+                "version": 1,
+                "github_logins": ["project-owner"],
+                "delegated_github_logins": ["agent-bot"],
+            }))
+            document = {
+                "version": 1,
+                "canonical_issue": "example-org/example-project#42",
+                "goal": "Refine the product landing page while preserving its established identity and content hierarchy.",
+                "scope": ["Hero composition and responsive behavior"],
+                "constraints": ["Preserve approved copy and brand tokens"],
+                "acceptance": ["No horizontal overflow at all required viewport widths"],
+                "source_of_truth": [{"path": "DESIGN.md", "sha256": hashlib.sha256(design).hexdigest(), "role": "Project design authority"}],
+                "references": [{"id": "reference-01", "source": "Approved reference", "url": "https://example.com/reference", "traits": ["Editorial hierarchy"]}],
+                "status": "draft",
+                "approval": {"status": "pending", "approver": "", "reference": "", "approved_at": "", "task_sha256": ""},
+            }
+            task_path = root / "design/tasks/42.json"
+            task_path.write_text(json.dumps(document, indent=2))
+            args = SimpleNamespace(
+                task="design/tasks/42.json",
+                issue=42,
+                agent="agent-bot",
+                delegated_by="project-owner",
+                reference="https://github.com/example-org/example-project/issues/42#issuecomment-12345",
+                approved_at="2026-12-11T10:00:00Z",
+            )
+            with patch.object(design_cli, "ROOT", root):
+                result = design_cli.authorize_task(args)
+                approved = json.loads(task_path.read_text())
+            self.assertEqual(result, 0)
+            self.assertEqual(approved["status"], "approved")
+            self.assertEqual(approved["approval"]["mode"], "delegated_agent")
+            self.assertEqual(approved["approval"]["delegated_by"], "project-owner")
+            self.assertEqual(approved["approval"]["task_sha256"], q.design_task_digest(approved))
 
     def test_task_rejects_wrong_issue_approval_comment(self):
         with tempfile.TemporaryDirectory() as temp:
