@@ -36,7 +36,7 @@ For any change to a visual interface, layout, typography, color, interaction, an
 
 1. Read docs/design-workflow.md, the project DESIGN.md, the accepted issue, current tokens/components, and all relevant source-of-truth files.
 2. If the project has no DESIGN.md, create it from templates/DESIGN.md and fill the authoritative decisions before implementation.
-3. Create design/tasks/<issue>.json from contracts/design-task.schema.json. Pin the source files and SHA-256 hashes. Obtain explicit owner approval in the canonical GitHub issue before visual implementation.
+3. Create design/tasks/<issue>.json from contracts/design-task.schema.json in draft state. Pin source files and SHA-256 hashes. Commit the draft, run python3 scripts/openass.py design task-digest --task design/tasks/<issue>.json, and obtain the exact APPROVE DESIGN TASK <sha256> comment from an allowlisted owner on the canonical GitHub issue before visual implementation. Record the comment URL, author, timestamp, and digest. Do not change digest-bound content after approval.
 4. Research and approve the visual direction before a redesign. For refinements, preserve the incumbent identity and change only the accepted scope.
 5. Install only the needed pinned skill profiles. Install runtime dependencies separately with python3 scripts/openass.py design install-runtime. Skill files remain inert until an explicit tool command is run.
 6. Capture the final exact code commit with python3 scripts/openass.py design capture, inspect every screenshot and report, and record independent review. Visual PRs require evidence and a current-head GitHub approval from someone other than the author.
