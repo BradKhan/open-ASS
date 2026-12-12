@@ -176,6 +176,32 @@ def raw_url(record, path):
     return "https://raw.githubusercontent.com/" + record["source"] + "/" + record["revision"] + "/" + "/".join(pieces)
 
 
+def blob_url(record, expected):
+    return "https://api.github.com/repos/" + record["source"] + "/git/blobs/" + expected
+
+
+def fetch_pinned_blob(record, path, expected, limit, fetch):
+    """Fetch a pinned blob, falling back to the Git object API if raw hosting misses it."""
+    try:
+        payload = fetch(raw_url(record, path), limit)
+    except SkillError as exc:
+        if "HTTP 404" not in str(exc):
+            raise
+        response = fetch(blob_url(record, expected), (limit * 2) + 4096)
+        try:
+            envelope = json.loads(response)
+            if envelope.get("sha") != expected or envelope.get("encoding") != "base64":
+                raise SkillError("Git blob API returned unexpected provenance: " + path)
+            payload = base64.b64decode(envelope["content"], validate=True)
+        except (ValueError, KeyError, TypeError, json.JSONDecodeError) as decode_error:
+            raise SkillError("Git blob API returned invalid base64 content: " + path) from decode_error
+    if len(payload) > limit:
+        raise SkillError("download exceeds size limit: " + path)
+    if blob_sha(payload) != expected:
+        raise SkillError("download failed Git blob verification: " + path)
+    return payload
+
+
 def remote_files(record, fetch, cache):
     """Resolve an explicit, pinned bundle into a bounded list of non-executable text and media files.
 
@@ -414,9 +440,9 @@ def install(records, root=ROOT, fetch=fetch_bytes):
             hashes, source_files, git_blobs, source_modes = {}, {}, {}, {}
             def download(row):
                 source, relative, expected, size, mode = row
-                payload = fetch(raw_url(rec, source), MAX_FILE)
-                if len(payload) != size or blob_sha(payload) != expected:
-                    raise SkillError("download failed Git blob verification: " + source)
+                payload = fetch_pinned_blob(rec, source, expected, MAX_FILE, fetch)
+                if len(payload) != size:
+                    raise SkillError("download failed size verification: " + source)
                 if Path(relative).suffix.lower() not in BINARY_EXT:
                     try:
                         decoded = payload.decode("utf-8")
