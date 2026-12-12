@@ -97,6 +97,27 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(r["status"],"dry-run")
         self.assertEqual(lifecycle.show(self.db,self.task)["state"],"ready")
         self.assertEqual(lifecycle.show(self.db,self.task)["spent"],0)
+    def test_dry_run_reports_context_budget_without_mutating(self):
+        self.enter(self.runtime(SIMPLE))
+        with patch.object(supervisor.harness,"make_prompt",return_value="x"*1000):
+            result=supervisor.run(self.db,self.task,"codex","engineer","worker",
+                                  root=ROOT,reserve_cents=20,context_budget_tokens=10,
+                                  context_reserve_tokens=2)
+        self.assertEqual(result["status"],"dry-run")
+        self.assertFalse(result["context_budget"]["within_budget"])
+        self.assertEqual(lifecycle.show(self.db,self.task)["state"],"ready")
+        self.assertIsNone(supervisor.previous(self.db,self.task))
+
+    def test_context_budget_blocks_paid_execution_before_claim(self):
+        self.enter(self.runtime(SIMPLE))
+        with patch.object(supervisor.harness,"make_prompt",return_value="x"*1000):
+            with self.assertRaisesRegex(supervisor.SupervisorError,"context budget exceeded"):
+                supervisor.run(self.db,self.task,"codex","engineer","worker",root=ROOT,
+                               reserve_cents=20,execute=True,ack_unmetered=True,
+                               context_budget_tokens=10,context_reserve_tokens=2)
+        self.assertEqual(lifecycle.show(self.db,self.task)["state"],"ready")
+        self.assertIsNone(supervisor.previous(self.db,self.task))
+
     def test_refuses_unmetered_execution_without_ack(self):
         self.enter(self.runtime(SIMPLE))
         with self.assertRaisesRegex(supervisor.SupervisorError,"ack-unmetered"):
