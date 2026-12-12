@@ -45,6 +45,12 @@ The runtime installer requires the exact Node/npm versions in integrations/desig
 
 Taste's finish gate is invoked manually. Open ASS does not install Claude, Codex, Hermes, shell, or Git hooks on the user's behalf. Its local state remains in ignored .taste-skill/ directories. Create and approve the task manifest before implementation or capture. The capture command requires that approved task and writes an evidence manifest at design/evidence/<issue>.json plus artifacts under design/evidence/<issue>/. Refero's live MCP is a separate connection. Vercel's guideline text remains reference-only and is fetched at its pinned Git revision into an ignored local cache.
 
+## Cross-harness metadata
+
+Upstream skills are preserved byte-for-byte with their original commit, Git blob, and local SHA-256 receipts. Some upstream projects include harness-specific frontmatter extensions such as Claude Code `hooks` or `disable-model-invocation`. These fields are retained in the source snapshot and are not treated as portable Agent Skills metadata.
+
+The universal workflow does not depend on those hooks. Open ASS provides its own CLI, task contracts, browser evidence, and acceptance gates for other harnesses. CI validates a temporary portable projection with only the known harness-specific keys omitted; it never edits or normalizes the installed upstream source.
+
 ## Security and provenance
 
 - The catalog pins full upstream Git commit SHAs.
