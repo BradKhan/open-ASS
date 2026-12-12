@@ -31,6 +31,15 @@ class EfficiencyTests(unittest.TestCase):
         self.assertEqual({x["path"] for x in result["sources"]},
                          {x["path"] for x in bundle["sources"]})
 
+    def test_prompt_budget_reserves_hidden_context_and_fails_closed(self):
+        within = efficiency.measure_prompt_budget("short prompt", 100, 25)
+        self.assertEqual(within["budget"]["usable_tokens"], 75)
+        self.assertTrue(within["budget"]["within_budget"])
+        over = efficiency.measure_prompt_budget("x" * 1000, 10, 2)
+        self.assertFalse(over["budget"]["within_budget"])
+        with self.assertRaisesRegex(efficiency.EfficiencyError, "requires an explicit"):
+            efficiency.measure_prompt_budget("x", None, 1)
+
     def test_plan_respects_reserved_budget_and_reports_overage(self):
         result = efficiency.plan_context("engineer", 10, reserve_tokens=2)
         self.assertFalse(result["budget"]["within_budget"])
