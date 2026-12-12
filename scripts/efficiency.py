@@ -68,6 +68,37 @@ def estimate_tokens(text, tokenizer="heuristic", model=None):
             "exact_for_encoding": False}
 
 
+def measure_prompt_budget(prompt, budget_tokens=None, reserve_tokens=0,
+                        tokenizer="heuristic", model=None):
+    """Measure the actual Open ASS prompt and optionally enforce an explicit token ceiling.
+
+    The reserve is withheld for provider-owned instructions and tool context that Open ASS
+    cannot inspect. The count never claims to include those hidden inputs.
+    """
+    measured = estimate_tokens(prompt, tokenizer, model)
+    if budget_tokens is None:
+        if reserve_tokens != 0:
+            raise EfficiencyError("reserve_tokens requires an explicit context budget")
+        return {"measurement": measured, "budget": None}
+    if type(budget_tokens) is not int or not 1 <= budget_tokens <= 10_000_000:
+        raise EfficiencyError("budget_tokens must be between 1 and 10000000")
+    if type(reserve_tokens) is not int or not 0 <= reserve_tokens < budget_tokens:
+        raise EfficiencyError("reserve_tokens must be non-negative and smaller than budget_tokens")
+    usable = budget_tokens - reserve_tokens
+    count = measured["tokens"]
+    return {
+        "measurement": measured,
+        "budget": {
+            "requested_tokens": budget_tokens,
+            "reserved_tokens": reserve_tokens,
+            "usable_tokens": usable,
+            "measured_tokens": count,
+            "remaining_tokens": usable - count,
+            "within_budget": count <= usable
+        }
+    }
+
+
 def plan_context(role, budget_tokens, working=(), include_skills=(), reserve_tokens=0,
                  tokenizer="heuristic", model=None, max_bytes=64000, root=ROOT):
     """Measure the exact Open ASS handoff serialization without returning its contents."""
@@ -80,7 +111,9 @@ def plan_context(role, budget_tokens, working=(), include_skills=(), reserve_tok
     bundle = agents.bundle(role, list(working), list(include_skills), max_bytes, root)
     serialized = json.dumps(bundle, sort_keys=True)
     prompt = PROMPT_NOTICE + "\n\n" + serialized
-    total = estimate_tokens(prompt, tokenizer, model)
+    measured = measure_prompt_budget(prompt, budget_tokens, reserve_tokens, tokenizer, model)
+    total = measured["measurement"]
+    budget = measured["budget"]
     sources = []
     for source in bundle["sources"]:
         measured = estimate_tokens(source["text"], tokenizer, model)
@@ -89,21 +122,13 @@ def plan_context(role, budget_tokens, working=(), include_skills=(), reserve_tok
             "bytes": len(source["text"].encode("utf-8")),
             "sha256": source["sha256"], "estimated_tokens": measured["tokens"]
         })
-    usable = budget_tokens - reserve_tokens
     count = total["tokens"]
     digest = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
     return {
         "schema_version": SCHEMA_VERSION,
         "role": role,
         "stage": bundle["stage"],
-        "budget": {
-            "requested_tokens": budget_tokens,
-            "reserved_tokens": reserve_tokens,
-            "usable_tokens": usable,
-            "measured_tokens": count,
-            "remaining_tokens": usable - count,
-            "within_budget": count <= usable
-        },
+        "budget": budget,
         "measurement": {
             "tokenizer": total["tokenizer"],
             "exact_for_encoding": total["exact_for_encoding"],
@@ -115,7 +140,7 @@ def plan_context(role, budget_tokens, working=(), include_skills=(), reserve_tok
         "over_budget_sources": sorted(
             ({"path": x["path"], "estimated_tokens": x["estimated_tokens"]} for x in sources),
             key=lambda x: x["estimated_tokens"], reverse=True
-        )[:5] if count > usable else [],
+        )[:5] if not budget["within_budget"] else [],
         "policy": "Never truncate required instructions silently. Narrow working files or optional skills, then measure again."
     }
 
