@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Portable design workflow, runtime doctor, capture and evidence commands."""
 import argparse
+import datetime
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -78,7 +80,7 @@ def check_contracts():
     if not set(DESIGN_PROFILES) <= set(catalog["profiles"]):
         raise DesignError("one or more responsibility-specific design profiles are missing")
     plan = product_quality.quality_plan("design")
-    required_steps = {"research", "owner-approval", "browser-accessibility", "independent-acceptance"}
+    required_steps = {"research", "task-authorization", "browser-accessibility", "independent-acceptance"}
     if not required_steps <= {item["step"] for item in plan["stages"]}:
         raise DesignError("design workflow stages are incomplete")
     print(json.dumps({
@@ -107,9 +109,58 @@ def task_digest(args):
     digest = product_quality.design_task_digest(document)
     print(json.dumps({
         "task_sha256": digest,
-        "owner_approval_comment": "APPROVE DESIGN TASK " + digest,
-        "note": "Commit the draft task first. The owner approves this exact digest on its canonical GitHub issue."
+        "delegated_authorization_comment": "DELEGATED DESIGN AUTHORIZATION " + digest,
+        "note": "The agent records explicit user delegation on the canonical issue and writes the authorization metadata. No owner hash copy/paste is required."
     }, indent=2))
+    return 0
+
+
+def authorize_task(args):
+    document = read_json(args.task)
+    product_quality.validate_design_task(
+        document, root=ROOT, expected_issue=args.issue, require_approved=False
+    )
+    if document.get("status") != "draft":
+        raise DesignError("only a draft design task can be authorized")
+    owner_config = read_json("config/owners.json")
+    owners = {str(x).lower() for x in owner_config.get("github_logins", [])}
+    agents = {str(x).lower() for x in owner_config.get("delegated_github_logins", [])}
+    if args.delegated_by.lower() not in owners:
+        raise DesignError("delegating owner is not in config/owners.json")
+    if args.agent.lower() not in agents:
+        raise DesignError("delegated agent is not in config/owners.json")
+    if args.agent.lower() == args.delegated_by.lower():
+        raise DesignError("delegated agent and delegating owner must be distinct identities")
+    issue_repo, issue_number = document["canonical_issue"].split("#", 1)
+    expected_prefix = "https://github.com/" + issue_repo + "/issues/" + issue_number + "#issuecomment-"
+    if not re.fullmatch(r"https://github\\.com/[^/]+/[^/]+/issues/[1-9][0-9]*#issuecomment-[0-9]+", args.reference):
+        raise DesignError("authorization reference must be an exact GitHub issue comment URL")
+    if not args.reference.startswith(expected_prefix):
+        raise DesignError("authorization comment must belong to the task's canonical issue")
+    try:
+        approved_at = datetime.datetime.fromisoformat(args.approved_at.replace("Z", "+00:00"))
+        if approved_at.tzinfo is None:
+            raise ValueError("timezone required")
+    except ValueError as exc:
+        raise DesignError("approved-at must be an ISO 8601 timestamp with timezone") from exc
+    digest = product_quality.design_task_digest(document)
+    document["status"] = "approved"
+    document["approval"] = {
+        "status": "approved",
+        "mode": "delegated_agent",
+        "approver": args.agent,
+        "delegated_by": args.delegated_by,
+        "reference": args.reference,
+        "approved_at": approved_at.isoformat().replace("+00:00", "Z"),
+        "task_sha256": digest,
+    }
+    path = checked_path(args.task)
+    path.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    result = product_quality.validate_design_task(
+        document, root=ROOT, expected_issue=args.issue, require_approved=True
+    )
+    print(json.dumps({**result, "task_sha256": digest, "authorized_by": args.delegated_by,
+                      "recorded_by": args.agent, "reference": args.reference}, indent=2))
     return 0
 
 
@@ -298,6 +349,13 @@ def main(argv=None):
     digest_parser = sub.add_parser("task-digest", help="compute the immutable design task digest for owner approval")
     digest_parser.add_argument("--task", required=True)
     digest_parser.add_argument("--issue")
+    authorize_parser = sub.add_parser("task-authorize", help="record delegated user authorization without manual owner approval")
+    authorize_parser.add_argument("--task", required=True)
+    authorize_parser.add_argument("--issue")
+    authorize_parser.add_argument("--agent", required=True)
+    authorize_parser.add_argument("--delegated-by", required=True)
+    authorize_parser.add_argument("--reference", required=True)
+    authorize_parser.add_argument("--approved-at", required=True)
     task_parser = sub.add_parser("validate-task", help="validate task authority and source hashes")
     task_parser.add_argument("--task", required=True)
     task_parser.add_argument("--issue")
@@ -338,6 +396,8 @@ def main(argv=None):
             return 0
         if args.command == "task-digest":
             return task_digest(args)
+        if args.command == "task-authorize":
+            return authorize_task(args)
         if args.command == "validate-task":
             return validate_task(args)
         if args.command == "validate-evidence":

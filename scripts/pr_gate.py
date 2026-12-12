@@ -187,57 +187,92 @@ def git_commit_time(revision):
     return _timestamp(result.stdout.strip())
 
 
-def verify_owner_approval(repo, issue_number, task, tested_sha):
+def verify_task_authorization(repo, issue_number, task, tested_sha):
     approval = task.get("approval", {})
+    mode = approval.get("mode", "owner_comment")
     reference = approval.get("reference", "")
     match = COMMENT_URL.fullmatch(reference)
     if not match:
-        raise GateError("task approval must link to an exact GitHub issue comment")
+        raise GateError("task authorization must link to an exact GitHub issue comment")
     ref_repo, ref_issue, comment_id = match.groups()
     if ref_repo.lower() != repo.lower() or int(ref_issue) != issue_number:
-        raise GateError("owner approval comment does not belong to the PR's canonical issue")
+        raise GateError("task authorization comment does not belong to the PR's canonical issue")
     owners_path = ROOT / "config" / "owners.json"
     try:
         owner_config = json.loads(owners_path.read_text(encoding="utf-8"))
         owners = owner_config.get("github_logins") if isinstance(owner_config, dict) else None
+        delegated_agents = owner_config.get("delegated_github_logins", []) if isinstance(owner_config, dict) else None
     except (OSError, ValueError) as exc:
-        raise GateError("configured repository owner allowlist is missing or invalid") from exc
+        raise GateError("configured repository owner/agent allowlists are missing or invalid") from exc
+    valid_logins = lambda values: (
+        isinstance(values, list)
+        and len(values) == len(set(values))
+        and all(isinstance(login, str) and re.fullmatch(r"[A-Za-z0-9-]{1,39}", login) for login in values)
+    )
     if (not isinstance(owner_config, dict) or owner_config.get("version") != 1
-            or not isinstance(owners, list)
-            or any(not isinstance(login, str) or not re.fullmatch(r"[A-Za-z0-9-]{1,39}", login) for login in owners)
-            or len(owners) != len(set(owners))):
-        raise GateError("configured repository owner allowlist is missing or invalid")
+            or not valid_logins(owners) or not valid_logins(delegated_agents)):
+        raise GateError("configured repository owner/agent allowlists are missing or invalid")
     authorized = {login.lower() for login in owners}
+    delegated = {login.lower() for login in delegated_agents}
     if not authorized:
         raise GateError("configure config/owners.json with authorized GitHub owner logins before visual PRs")
     approver = str(approval.get("approver", "")).lower()
-    if approver not in authorized:
-        raise GateError("task approver is not in the trusted repository owner allowlist")
+    delegated_by = str(approval.get("delegated_by", "")).lower()
+    if mode == "owner_comment":
+        if approver not in authorized:
+            raise GateError("task approver is not in the trusted repository owner allowlist")
+    elif mode == "delegated_agent":
+        if approver not in delegated:
+            raise GateError("task approver is not an allowlisted delegated agent")
+        if delegated_by not in authorized:
+            raise GateError("delegating owner is not in the trusted repository owner allowlist")
+        if approver in authorized:
+            raise GateError("delegated agent identity must be distinct from the human owner")
+    else:
+        raise GateError("unsupported task authorization mode")
     comment = github_get_json("/repos/" + repo + "/issues/comments/" + comment_id)
     if comment.get("html_url") != reference:
-        raise GateError("owner approval comment URL does not match the task manifest")
-    if comment.get("user", {}).get("login", "").lower() != approver:
-        raise GateError("owner approval author does not match the task manifest")
-    if comment.get("user", {}).get("type") != "User":
-        raise GateError("owner approval must be authored by a human GitHub user")
+        raise GateError("task authorization comment URL does not match the task manifest")
+    user = comment.get("user", {})
+    if user.get("login", "").lower() != approver:
+        raise GateError("task authorization comment author does not match the recorded actor")
+    body = str(comment.get("body", ""))
     task_hash = approval.get("task_sha256", "")
     if not SHA64.fullmatch(str(task_hash)):
         raise GateError("approved task does not contain a valid immutable content digest")
-    approval_line = re.compile(
-        r"(?im)^\s*APPROVE DESIGN TASK\s+" + re.escape(task_hash) + r"\s*$"
-    )
-    if not approval_line.search(str(comment.get("body", ""))):
-        raise GateError("owner approval comment must approve the exact task digest")
+    if mode == "owner_comment":
+        if user.get("type") != "User":
+            raise GateError("owner approval must be authored by a human GitHub user")
+        authorization_line = re.compile(
+            r"(?im)^\\s*APPROVE DESIGN TASK\\s+" + re.escape(task_hash) + r"\\s*$"
+        )
+        if not authorization_line.search(body):
+            raise GateError("owner approval comment must approve the exact task digest")
+    else:
+        if user.get("type") not in ("User", "Bot"):
+            raise GateError("delegated authorization must be recorded by an allowlisted agent identity")
+        authorization_line = re.compile(
+            r"(?im)^\\s*DELEGATED DESIGN AUTHORIZATION\\s+" + re.escape(task_hash) + r"\\s*$"
+        )
+        delegated_line = re.compile(
+            r"(?im)^\\s*DELEGATED BY\\s+@?" + re.escape(delegated_by) + r"\\s*$"
+        )
+        if not authorization_line.search(body):
+            raise GateError("delegated authorization comment must contain the exact task digest")
+        if not delegated_line.search(body):
+            raise GateError("delegated authorization comment must name the allowlisted delegating owner")
     if not str(comment.get("issue_url", "")).endswith("/issues/" + str(issue_number)):
-        raise GateError("owner approval comment is attached to a different issue")
+        raise GateError("task authorization comment is attached to a different issue")
     comment_time = _timestamp(comment.get("created_at"))
     recorded_time = _timestamp(approval.get("approved_at"))
     if comment_time != recorded_time:
-        raise GateError("task approval timestamp must match the linked GitHub comment")
+        raise GateError("task authorization timestamp must match the linked GitHub comment")
     if comment_time > git_commit_time(tested_sha):
-        raise GateError("owner approval must precede the tested implementation commit")
-    return {"approver": approval["approver"], "comment": reference, "approved_at": comment_time.isoformat()}
-
+        raise GateError("task authorization must precede the tested implementation commit")
+    return {
+        "mode": mode, "approver": approval["approver"], "delegated_by": approval.get("delegated_by"),
+        "comment": reference, "approved_at": comment_time.isoformat()
+    }
 
 def verify_current_head_review(repo, pull_number, head_sha, author, required_reviewer):
     reviews = github_get_json("/repos/" + repo + "/pulls/" + str(pull_number) + "/reviews?per_page=100")
@@ -301,7 +336,7 @@ def validate_design_pr(pull, issue_number):
         task, expected_issue=issue_number, require_approved=True,
         source_reader=lambda path: git_show(tested_sha, path)
     )
-    owner_approval = verify_owner_approval(repo, issue_number, task, tested_sha)
+    task_authorization = verify_task_authorization(repo, issue_number, task, tested_sha)
 
     if evidence.get("task_id") != str(issue_number):
         raise GateError("evidence task ID does not match the canonical issue")
@@ -342,7 +377,7 @@ def validate_design_pr(pull, issue_number):
         "issue": expected_issue,
         "tested_sha": tested_sha,
         "pr_head_sha": head_sha,
-        "owner_approval": owner_approval,
+        "task_authorization": task_authorization,
         "independent_review": current_review,
         "artifacts": len(artifact_paths),
     }

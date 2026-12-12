@@ -114,6 +114,7 @@ class QualityTests(unittest.TestCase):
         report = q.quality_plan()
         steps = {item["step"]: item for item in report["stages"]}
         self.assertIn("browser-accessibility", steps)
+        self.assertIn("task-authorization", steps)
         self.assertIn("copy-review", steps)
         self.assertIn("humanizer", steps["copy-review"]["skills"])
         self.assertEqual(steps["research"]["role"], "design-researcher")
@@ -154,6 +155,35 @@ class QualityTests(unittest.TestCase):
             document["approval"]["task_sha256"] = q.design_task_digest(document)
             result = q.validate_design_task(document, expected_issue=42, require_approved=True, root=root)
             self.assertEqual(result["status"], "design-task-validated")
+
+    def test_delegated_task_authorization_is_valid_and_names_delegating_owner(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            design = b"# Project design authority\\n"
+            (root / "DESIGN.md").write_bytes(design)
+            document = {
+                "version": 1,
+                "canonical_issue": "example-org/example-project#42",
+                "goal": "Refine the product landing page while preserving its established identity and content hierarchy.",
+                "scope": ["Hero composition and responsive behavior"],
+                "constraints": ["Preserve approved copy and brand tokens"],
+                "acceptance": ["No horizontal overflow at all required viewport widths"],
+                "source_of_truth": [{"path": "DESIGN.md", "sha256": hashlib.sha256(design).hexdigest(), "role": "Project design authority"}],
+                "references": [{"id": "reference-01", "source": "Approved reference", "url": "https://example.com/reference", "traits": ["Editorial hierarchy"]}],
+                "status": "approved",
+                "approval": {
+                    "status": "approved",
+                    "mode": "delegated_agent",
+                    "approver": "agent-bot",
+                    "delegated_by": "project-owner",
+                    "reference": "https://github.com/example-org/example-project/issues/42#issuecomment-12345",
+                    "approved_at": "2026-12-11T10:00:00Z",
+                    "task_sha256": "",
+                },
+            }
+            document["approval"]["task_sha256"] = q.design_task_digest(document)
+            result = q.validate_design_task(document, expected_issue=42, require_approved=True, root=root)
+            self.assertEqual(result["authorization_mode"], "delegated_agent")
 
     def test_task_rejects_wrong_issue_approval_comment(self):
         with tempfile.TemporaryDirectory() as temp:

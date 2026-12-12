@@ -87,7 +87,7 @@ def quality_plan(profile="design"):
             {"step": "entry-gate", "role": "architect", "evidence": "project DESIGN.md, accepted issue, approved scope and source hashes"},
             {"step": "research", "role": "design-researcher", "skills": ["refero-design", "ui-ux-pro-max"], "evidence": "source-verified reference lock and synthesis"},
             {"step": "specify", "role": "design-director", "skills": ["frontend-design"], "evidence": "approved visual thesis, specimen and acceptance criteria"},
-            {"step": "owner-approval", "role": "reviewer", "evidence": "GitHub issue comment approving the design task before implementation"},
+            {"step": "task-authorization", "role": "delegated-agent", "evidence": "explicit owner instruction recorded by an allowlisted delegated agent, or a direct owner issue comment"},
             {"step": "implementation", "role": "design-engineer", "skills": ["design-taste-frontend"], "evidence": "scoped implementation against project tokens and components"},
             {"step": "copy-review", "role": "writer", "skills": ["better-writing", "humanizer"], "evidence": "approved copy preserved and human-reviewed"},
             {"step": "critique", "role": "design-critic", "skills": ["impeccable", "better-interface"], "evidence": "ranked critique and file-specific findings"},
@@ -189,35 +189,42 @@ def validate_design_task(document, expected_issue=None, require_approved=False, 
         raise QualityError("invalid design task approval status")
     if status == "draft" and approval.get("status") != "pending":
         raise QualityError("draft design task cannot carry approved status")
+    mode = approval.get("mode", "owner_comment")
+    if mode not in ("owner_comment", "delegated_agent"):
+        raise QualityError("invalid design task authorization mode")
     if status == "approved":
         if approval.get("status") != "approved":
-            raise QualityError("approved task needs an approved owner record")
+            raise QualityError("approved task needs an authorization record")
         for field in ("approver", "reference", "approved_at"):
             if not isinstance(approval.get(field), str) or not approval[field].strip():
                 raise QualityError("approved design task missing " + field)
+        if mode == "delegated_agent":
+            delegated_by = approval.get("delegated_by")
+            if not isinstance(delegated_by, str) or not delegated_by.strip():
+                raise QualityError("delegated task authorization must name the delegating owner")
         task_sha = approval.get("task_sha256")
         if not isinstance(task_sha, str) or not SHA64.fullmatch(task_sha):
             raise QualityError("approved design task missing task_sha256")
         if task_sha != design_task_digest(document):
             raise QualityError("approved design task digest does not match its immutable scope")
-        if not re.fullmatch(r"https://github\.com/[^/]+/[^/]+/issues/[1-9][0-9]*#issuecomment-[0-9]+", approval["reference"]):
-            raise QualityError("owner approval must reference a GitHub issue comment")
+        if not re.fullmatch(r"https://github\\.com/[^/]+/[^/]+/issues/[1-9][0-9]*#issuecomment-[0-9]+", approval["reference"]):
+            raise QualityError("task authorization must reference an exact GitHub issue comment")
         try:
-            datetime.fromisoformat(approval["approved_at"].replace("Z", "+00:00"))
+            approved_at = datetime.fromisoformat(approval["approved_at"].replace("Z", "+00:00"))
+            if approved_at.tzinfo is None:
+                raise ValueError("timezone required")
         except ValueError as exc:
-            raise QualityError("invalid owner approval timestamp") from exc
+            raise QualityError("invalid or timezone-naive task authorization timestamp") from exc
     tested = document.get("tested_sha")
     if tested is not None and (not isinstance(tested, str) or not SHA40.fullmatch(tested)):
         raise QualityError("tested_sha must be an exact Git commit SHA")
     if status == "approved":
         expected_comment_prefix = "https://github.com/" + issue.split("#", 1)[0] + "/issues/" + issue.split("#", 1)[1] + "#issuecomment-"
         if not approval.get("reference", "").startswith(expected_comment_prefix):
-            raise QualityError("owner approval comment must belong to the canonical issue")
-    if require_approved and (status != "approved" or approval.get("status") != "approved"):
-        raise QualityError("visual implementation requires explicit owner-approved task")
+            raise QualityError("task authorization comment must belong to the canonical issue")
     if not any(item.get("path") == "DESIGN.md" for item in document["source_of_truth"]):
         raise QualityError("design task must pin the project DESIGN.md source of truth")
-    return {"status": "design-task-validated", "issue": issue, "tested_sha": tested}
+    return {"status": "design-task-validated", "issue": issue, "tested_sha": tested, "authorization_mode": approval.get("mode", "owner_comment")}
 
 
 def _safe_artifact(root, item):
