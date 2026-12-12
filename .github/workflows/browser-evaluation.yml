@@ -23,6 +23,9 @@ jobs:
           cd /tmp/openass-axe
           npm init -y >/dev/null
           npm install --ignore-scripts --no-audit --no-fund --no-save --package-lock=false "axe-core@$AXE_VERSION"
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p .openass/ci-runtime
+          cp /tmp/openass-axe/node_modules/axe-core/axe.min.js .openass/ci-runtime/axe.min.js
       - name: Test real Chromium and axe against valid and invalid fixtures
         run: |
           python3 - <<'PY'
@@ -30,7 +33,7 @@ jobs:
           from pathlib import Path
           from scripts import browser_probe, product_quality
           root=Path.cwd()
-          axe=Path("/tmp/openass-axe/node_modules/axe-core/axe.min.js")
+          axe=root/".openass/ci-runtime/axe.min.js"
           head=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
           valid=browser_probe.probe(root/"tests/fixtures/valid-page.html",axe,root/".openass/valid",head)
           assert valid["browser"]["passed"] and not valid["accessibility"]["violations"],valid
