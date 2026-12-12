@@ -45,7 +45,7 @@ Skills are selected by responsibility and stage. Do not concatenate every skill 
 | Critique | Impeccable | Better Interface | Ranked evidence-based findings |
 | Domain review | Better Accessibility, Layout, Writing, Typography, Colors, UI, Motion | Better Interface orchestrates | Separate domain coverage |
 | Interaction refinement | Emil Design Engineering, Choreograph | Animation Performance, Review Animations | Purposeful interaction details |
-| Technical audit | Vercel Web Design Guidelines adapter | Project lint/type checks | File-specific compliance findings |
+| Technical audit | Official Vercel Web Design Guidelines skill | Project lint/type checks | File-specific compliance findings |
 | Runtime verification | Playwright + axe-core | Taste gate and Impeccable detector | Exact-head screenshots and diagnostics |
 | Acceptance | Independent reviewer | GitHub required checks and approval | Accepted evidence at exact head |
 
@@ -123,4 +123,4 @@ The task manifest must already exist at design/tasks/42.json and include the pro
     python3 scripts/openass.py design validate-task --task design/tasks/42.json --issue 42 --require-approved
     python3 scripts/openass.py design validate-evidence --evidence design/evidence/42.json --require-review
 
-Taste's gate, consistency checker, copy linter and layout checker are installed from pinned source as non-executable files. The gate is invoked manually; Open ASS never auto-installs shell hooks or executes upstream source during skill installation. Refero's live MCP connection is separate and must be verified by the harness. Vercel's unlicensed source text remains reference-only and is retrieved into an ignored local cache with exact Git blob verification.
+Taste's gate, consistency checker, copy linter and layout checker are installed from pinned source as non-executable files. The gate is invoked manually; Open ASS never auto-installs shell hooks or executes upstream source during skill installation. Refero's live MCP connection is separate and must be verified by the harness. Vercel Web Design Guidelines is pinned with its offline command snapshot; Vercel React Best Practices includes its complete REFERENCE.md and rule files. Both are installed as non-executable data with exact Git blob and local SHA-256 verification.
