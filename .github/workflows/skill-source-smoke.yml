@@ -5,6 +5,10 @@ on:
       - 'scripts/skills.py'
       - 'integrations/skills.lock.json'
       - 'tests/test_skills.py'
+      - 'scripts/design.py'
+      - 'scripts/design_runtime.py'
+      - 'integrations/design-runtime.lock.json'
+      - 'tests/test_design_runtime.py'
       - '.github/workflows/skill-source-smoke.yml'
   workflow_dispatch:
 permissions:
@@ -18,6 +22,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22.21.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
       - name: Validate catalog
         run: python3 scripts/skills.py check
       - name: Fetch representative pinned upstream skills without executing them
@@ -95,4 +105,25 @@ jobs:
           if errors:
               raise SystemExit("Non-standard skill metadata: " + ", ".join(errors))
           print("Agent Skills portable metadata validation PASS")
+          PY
+      - name: Install and verify the pinned optional design runtime
+        run: |
+          test "$(node --version)" = "v22.21.1"
+          test "$(npm --version)" = "10.9.4"
+          python3 scripts/design.py install-runtime
+          .openass/runtime/python/bin/python -m playwright install-deps chromium
+          python3 scripts/design.py doctor
+          .openass/runtime/python/bin/python - <<'PY'
+          from playwright.sync_api import sync_playwright
+
+          with sync_playwright() as playwright:
+              browser = playwright.chromium.launch(headless=True)
+              page = browser.new_page()
+              page.set_content("<!doctype html><html lang='en'><head><title>Open ASS runtime</title></head><body><h1>Ready</h1></body></html>")
+              assert page.title() == "Open ASS runtime"
+              assert page.locator("h1").inner_text() == "Ready"
+              browser.close()
+
+          print("Pinned Chromium runtime launch PASS")
+          PY
           PY
