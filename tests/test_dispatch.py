@@ -85,6 +85,18 @@ class DispatchTests(unittest.TestCase):
         with self.assertRaisesRegex(dispatch.DispatchError,"ack-unmetered"):
             dispatch.dispatch(self.db,self.task,"codex","worker",reserve_cents=100,
                               execute=True,execute_agent=self.success)
+    def test_context_budget_is_forwarded_to_supervisor_executor(self):
+        captured={}
+        def execute(db,id,runtime,role,actor,**kw):
+            captured.update(kw)
+            return self.success(db,id,runtime,role,actor,**kw)
+        dispatch.dispatch(self.db,self.task,"codex","worker",reserve_cents=20,
+                          execute=True,ack_unmetered=True,execute_agent=execute,
+                          context_budget_tokens=12000,context_reserve_tokens=2000,
+                          tokenizer="heuristic")
+        self.assertEqual(captured["context_budget_tokens"],12000)
+        self.assertEqual(captured["context_reserve_tokens"],2000)
+
     def test_success_requires_actual_app_verification(self):
         r=dispatch.dispatch(self.db,self.task,"codex","worker",reserve_cents=100,
                             execute=True,ack_unmetered=True,execute_agent=self.success,
