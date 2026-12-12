@@ -107,7 +107,7 @@ class EfficiencyTests(unittest.TestCase):
             external_file=Path(outside)/"external.jsonl"
             external_file.write_text("{}\\n")
             (root/"usage-link.jsonl").symlink_to(external_file)
-            with self.assertRaisesRegex(efficiency.EfficiencyError,"symlinks"):
+            with self.assertRaisesRegex(efficiency.EfficiencyError,"symlink"):
                 efficiency.read_ledger(Path("usage-link.jsonl"),root)
 
     def test_report_aggregates_cost_cache_and_acceptance_without_imputation(self):
