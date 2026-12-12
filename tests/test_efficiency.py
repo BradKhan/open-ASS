@@ -1,0 +1,119 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts import efficiency
+
+
+class EfficiencyTests(unittest.TestCase):
+    def test_heuristic_is_labelled_and_unicode_safe(self):
+        result = efficiency.estimate_tokens("hello 世界")
+        self.assertGreater(result["tokens"], 0)
+        self.assertFalse(result["exact_for_encoding"])
+        self.assertEqual(result["tokenizer"], "utf8-bytes-div-3.5")
+
+    def test_tiktoken_requires_model(self):
+        with self.assertRaisesRegex(efficiency.EfficiencyError, "explicit supported"):
+            efficiency.estimate_tokens("x", "tiktoken")
+
+    def test_plan_measures_same_serialized_handoff_as_harness(self):
+        import hashlib
+        from scripts import harness
+        from scripts import agents as agent_module
+        result = efficiency.plan_context("engineer", 100000, ["examples/task.json"])
+        bundle = agent_module.bundle("engineer", ["examples/task.json"])
+        prompt = harness.make_prompt("engineer", ["examples/task.json"])
+        measured = efficiency.estimate_tokens(prompt)
+        self.assertEqual(result["budget"]["measured_tokens"], measured["tokens"])
+        self.assertEqual(result["context_bundle_sha256"], hashlib.sha256(prompt.encode()).hexdigest())
+        self.assertTrue(result["budget"]["within_budget"])
+        self.assertEqual({x["path"] for x in result["sources"]},
+                         {x["path"] for x in bundle["sources"]})
+
+    def test_plan_respects_reserved_budget_and_reports_overage(self):
+        result = efficiency.plan_context("engineer", 10, reserve_tokens=2)
+        self.assertFalse(result["budget"]["within_budget"])
+        self.assertLess(result["budget"]["remaining_tokens"], 0)
+
+    def test_plan_rejects_invalid_budget_and_secret_path(self):
+        with self.assertRaisesRegex(efficiency.EfficiencyError, "reserve_tokens"):
+            efficiency.plan_context("engineer", 10, reserve_tokens=10)
+        with self.assertRaises(Exception):
+            efficiency.plan_context("engineer", 1000, ["../../etc/passwd"])
+
+    def test_usage_record_validates_otel_totals_and_cache_subsets(self):
+        record = efficiency.make_record("anthropic", "claude-test", 100, 20,
+                                        cache_read_input_tokens=60,
+                                        cache_write_input_tokens=10,
+                                        reasoning_output_tokens=5)
+        self.assertEqual(record["attributes"]["gen_ai.usage.input_tokens"], 100)
+        self.assertEqual(efficiency.validate_record(record), record)
+        record["attributes"]["gen_ai.usage.cache_read.input_tokens"] = 101
+        with self.assertRaisesRegex(efficiency.EfficiencyError, "cache token counts"):
+            efficiency.validate_record(record)
+
+    def test_usage_record_rejects_reasoning_above_output(self):
+        with self.assertRaisesRegex(efficiency.EfficiencyError, "reasoning tokens"):
+            efficiency.make_record("openai", "test", 10, 2, reasoning_output_tokens=3)
+
+    def test_append_and_read_ledger_without_prompt_data(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = efficiency.make_record("openai", "test-model", 100, 20,
+                                            cache_read_input_tokens=50,
+                                            cost_usd=0.02, cost_source="provider",
+                                            task_id="task-1", mode="openass")
+            path = efficiency.append_record(record, Path(".openass/efficiency/usage.jsonl"), root)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            rows = efficiency.read_ledger(Path(".openass/efficiency/usage.jsonl"), root)
+            self.assertEqual(rows, [record])
+            self.assertNotIn("prompt", path.read_text())
+
+    def test_ledger_rejects_traversal_and_symlinks(self):
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as outside:
+            root = Path(tmp)
+            with self.assertRaisesRegex(efficiency.EfficiencyError, "relative"):
+                efficiency.append_record(
+                    efficiency.make_record("openai", "test", 1, 1),
+                    Path("../outside.jsonl"), root)
+            (root / "link").symlink_to(Path(outside), target_is_directory=True)
+            with self.assertRaisesRegex(efficiency.EfficiencyError, "symlinks"):
+                efficiency.append_record(
+                    efficiency.make_record("openai", "test", 1, 1),
+                    Path("link/usage.jsonl"), root)
+
+    def test_report_aggregates_cost_cache_and_acceptance_without_imputation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ledger = Path("usage.jsonl")
+            rows = [
+                efficiency.make_record("openai", "model-a", 100, 20,
+                    cache_read_input_tokens=50, cost_usd=0.02, cost_source="provider",
+                    accepted=True, duration_ms=1000, mode="openass", run_id="one"),
+                efficiency.make_record("openai", "model-a", 200, 10,
+                    accepted=False, duration_ms=2000, mode="openass", run_id="two")
+            ]
+            for row in rows:
+                efficiency.append_record(row, ledger, root)
+            result = efficiency.report(ledger, Path("missing.sqlite3"), True, False, root)
+            overall = result["overall"]
+            self.assertEqual(overall["total_tokens"], 330)
+            self.assertEqual(overall["cache_read_input_tokens"], 50)
+            self.assertAlmostEqual(overall["cache_read_rate"], 50 / 300, places=4)
+            self.assertEqual(overall["accepted"], 1)
+            self.assertAlmostEqual(overall["provider_reported_cost_usd"], 0.02)
+            self.assertEqual(overall["runs_with_unknown_cost"], 1)
+
+    def test_schema_accepts_normalized_record(self):
+        import jsonschema
+        schema = json.loads((efficiency.ROOT / "contracts/usage.schema.json").read_text())
+        record = efficiency.make_record("openai", "model", 10, 3)
+        jsonschema.validate(record, schema)
+
+    def test_check(self):
+        self.assertTrue(efficiency.check())
+
+
+if __name__ == "__main__":
+    unittest.main()
