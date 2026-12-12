@@ -1,15 +1,6 @@
 name: tooling-smoke
 on:
   pull_request:
-    paths:
-      - 'scripts/**'
-      - 'tests/**'
-      - 'config/agents.json'
-      - '.mcp.json'
-      - '.codex/**'
-      - '.claude/**'
-      - '.githooks/**'
-      - '.github/workflows/tooling-smoke.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,6 +20,9 @@ jobs:
           python3 scripts/openass.py agents list
           python3 scripts/openass.py agents plan engineer --working examples/task.json
           python3 scripts/openass.py skills plan --profile core --profile web
+          python3 scripts/openass.py design check
+          python3 scripts/openass.py design plan
+          python3 scripts/openass.py design doctor || test "$?" -eq 1
       - name: Exercise actual MCP stdio server
         run: |
           python3 - <<'PY'

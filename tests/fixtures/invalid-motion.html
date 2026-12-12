@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reduced-motion failure fixture</title>
+  <style>
+    @keyframes drift {
+      from { transform: translateX(0); }
+      to { transform: translateX(24px); }
+    }
+    .motion-defect {
+      width: 24px;
+      height: 24px;
+      background: #222;
+      animation: drift 4s linear infinite;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Reduced-motion failure fixture</h1>
+    <div class="motion-defect" aria-hidden="true"></div>
+  </main>
+</body>
+</html>

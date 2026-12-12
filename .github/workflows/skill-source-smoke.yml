@@ -5,6 +5,10 @@ on:
       - 'scripts/skills.py'
       - 'integrations/skills.lock.json'
       - 'tests/test_skills.py'
+      - 'scripts/design.py'
+      - 'scripts/design_runtime.py'
+      - 'integrations/design-runtime.lock.json'
+      - 'tests/test_design_runtime.py'
       - '.github/workflows/skill-source-smoke.yml'
   workflow_dispatch:
 permissions:
@@ -13,39 +17,112 @@ jobs:
   pinned-upstream-install:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22.21.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
       - name: Validate catalog
         run: python3 scripts/skills.py check
       - name: Fetch representative pinned upstream skills without executing them
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          python3 scripts/skills.py install --profile core --profile web --profile security --profile writing --profile authoring
+          python3 scripts/skills.py install --profile core --profile web --profile security --profile writing --profile authoring --profile design-research --profile design-build --profile design-critique --profile design-domain-review --profile design-motion --profile design-qa
       - name: Verify installed snapshots
         run: python3 scripts/skills.py audit
-      - name: Independently validate Agent Skills metadata
+      - name: Independently validate portable Agent Skills metadata
         run: |
           python3 -m pip install --disable-pip-version-check skills-ref==0.1.1
           python3 - <<'PY'
           from pathlib import Path
+          import tempfile
           from skills_ref import validate
+
+          # Preserve upstream bytes and provenance. Validate a temporary portable
+          # projection that removes only documented Claude-specific metadata keys.
+          extensions = {"hooks", "disable-model-invocation"}
           errors = []
-          for folder in sorted(Path(".agents/skills").iterdir()):
-              if (folder / "SKILL.md").is_file():
-                  issues = validate(folder)
-                  if issues:
-                      # Sentry iterate-pr deliberately uses a Claude-only metadata
-                      # extension. Keep the pinned source intact; never pretend it
-                      # conforms to the portable format.
-                      if (folder.name == "iterate-pr" and len(issues) == 1
-                              and "disable-model-invocation" in issues[0]):
-                          print("KNOWN NONPORTABLE EXTENSION: iterate-pr / disable-model-invocation")
+          seen_extensions = set()
+
+          def portable_projection(source, destination):
+              raw = source.read_text(encoding="utf-8")
+              if not raw.startswith("---\n"):
+                  return None, ["missing YAML frontmatter"]
+              closing = raw.find("\n---\n", 4)
+              if closing < 0:
+                  return None, ["unclosed YAML frontmatter"]
+              header = raw[4:closing].splitlines()
+              body = raw[closing + 5:]
+              kept = []
+              skipping = False
+              found = set()
+              for line in header:
+                  top_level = line and not line.startswith((" ", "\t"))
+                  if top_level and ":" in line:
+                      key = line.split(":", 1)[0].strip()
+                      skipping = key in extensions
+                      if skipping:
+                          found.add(key)
                           continue
+                  if skipping and (not line.strip() or line.startswith((" ", "\t"))):
+                      continue
+                  skipping = False
+                  kept.append(line)
+              destination.mkdir(parents=True, exist_ok=True)
+              (destination / "SKILL.md").write_text(
+                  "---\n" + "\n".join(kept) + "\n---\n" + body,
+                  encoding="utf-8",
+              )
+              return found, []
+
+          with tempfile.TemporaryDirectory(prefix="openass-skill-ref-") as temporary:
+              temporary = Path(temporary)
+              for folder in sorted(Path(".agents/skills").iterdir()):
+                  source = folder / "SKILL.md"
+                  if not source.is_file():
+                      continue
+                  target = temporary / folder.name
+                  found, projection_errors = portable_projection(source, target)
+                  if projection_errors:
+                      print(f"{folder}: {projection_errors}")
+                      errors.append(folder.name)
+                      continue
+                  seen_extensions.update((folder.name, key) for key in found)
+                  issues = validate(target)
+                  if issues:
                       print(f"{folder}: {issues}")
                       errors.append(folder.name)
+
+          for skill, key in sorted(seen_extensions):
+              print(f"KNOWN HARNESS EXTENSION: {skill} / {key} (source preserved; omitted only from portable validation projection)")
           if errors:
-              raise SystemExit("Non-standard skills: " + ", ".join(errors))
-          print("Agent Skills reference validation PASS")
+              raise SystemExit("Non-standard skill metadata: " + ", ".join(errors))
+          print("Agent Skills portable metadata validation PASS")
+          PY
+      - name: Install and verify the pinned optional design runtime
+        run: |
+          test "$(node --version)" = "v22.21.1"
+          test "$(npm --version)" = "10.9.4"
+          python3 scripts/design.py install-runtime
+          .openass/runtime/python/bin/python -m playwright install-deps chromium
+          python3 scripts/design.py doctor
+          .openass/runtime/python/bin/python - <<'PY'
+          from playwright.sync_api import sync_playwright
+
+          with sync_playwright() as playwright:
+              browser = playwright.chromium.launch(headless=True)
+              page = browser.new_page()
+              page.set_content("<!doctype html><html lang='en'><head><title>Open ASS runtime</title></head><body><h1>Ready</h1></body></html>")
+              assert page.title() == "Open ASS runtime"
+              assert page.locator("h1").inner_text() == "Ready"
+              browser.close()
+
+          print("Pinned Chromium runtime launch PASS")
           PY

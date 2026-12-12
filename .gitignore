@@ -14,3 +14,6 @@ coverage/
 
 # Untracked local task state and context traces
 .openass/
+
+# Taste design gate state, local Chrome profiles and screenshots
+.taste-skill/

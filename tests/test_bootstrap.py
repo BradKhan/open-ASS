@@ -41,7 +41,7 @@ class BootstrapTests(unittest.TestCase):
             project_setup.build(self.root,"Project","owner","standard",["pytest"])
 class RoleTests(unittest.TestCase):
     def test_generated_files_match_registry(self):
-        self.assertEqual(role_sync.synchronize(ROOT),9)
+        self.assertEqual(role_sync.synchronize(ROOT), len(json.loads((ROOT/"config/agents.json").read_text())["roles"]))
     def test_read_only_reviewer_tools(self):
         roles=json.loads((ROOT/"config/agents.json").read_text())["roles"]
         self.assertIn("tools: Read, Grep, Glob\n",role_sync.render("reviewer",roles["reviewer"]))

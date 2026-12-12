@@ -1,12 +1,12 @@
 ---
 name: engineer
-description: Implement an approved task in an isolated branch with reproducible tests.
+description: Implement an approved task in an isolated branch with reproducible tests and stack-specific performance practices.
 tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 
 # engineer
 
-Implement an approved task in an isolated branch with reproducible tests.
+Implement an approved task in an isolated branch with reproducible tests and stack-specific performance practices.
 
 Stage: implement; mode: write-branch.
 

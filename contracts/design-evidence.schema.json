@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Open ASS rendered design evidence v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "task_id",
+    "head_sha",
+    "test_exit",
+    "source_url",
+    "viewports",
+    "artifacts",
+    "review"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "head_sha": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "test_exit": {
+      "type": "integer",
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "source_url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "viewports": {
+      "const": [
+        320,
+        390,
+        768,
+        1024,
+        1440
+      ]
+    },
+    "artifacts": {
+      "type": "array",
+      "minItems": 7,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "path",
+              "sha256"
+            ],
+            "properties": {
+              "kind": {
+                "const": "browser"
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "path",
+              "sha256"
+            ],
+            "properties": {
+              "kind": {
+                "const": "accessibility"
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "path",
+              "sha256",
+              "viewport",
+              "width",
+              "height",
+              "viewport_height"
+            ],
+            "properties": {
+              "kind": {
+                "const": "screenshot"
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "viewport": {
+                "enum": [
+                  320,
+                  390,
+                  768,
+                  1024,
+                  1440
+                ]
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 320
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 200
+              },
+              "viewport_height": {
+                "type": "integer",
+                "minimum": 200
+              }
+            }
+          }
+        ]
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reviewed",
+        "reviewer",
+        "reviewed_sha",
+        "verdict",
+        "reference_match",
+        "notes"
+      ],
+      "properties": {
+        "reviewed": {
+          "type": "boolean"
+        },
+        "reviewer": {
+          "type": "string"
+        },
+        "reviewed_sha": {
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes-requested"
+          ]
+        },
+        "reference_match": {
+          "enum": [
+            "not-reviewed",
+            "pass",
+            "fail"
+          ]
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 20
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "reviewed": {
+                "const": true
+              }
+            },
+            "required": [
+              "reviewed"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reviewer": {
+                "minLength": 1
+              },
+              "reviewed_sha": {
+                "pattern": "^[a-f0-9]{40}$"
+              },
+              "notes": {
+                "minLength": 20
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

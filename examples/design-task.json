@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "canonical_issue": "example-org/example-project#42",
+  "goal": "Refine the product landing page while preserving its established identity and content hierarchy.",
+  "scope": [
+    "Landing page hero and responsive composition"
+  ],
+  "constraints": [
+    "Preserve approved copy and brand tokens"
+  ],
+  "acceptance": [
+    "No horizontal overflow at the five required viewport widths"
+  ],
+  "source_of_truth": [
+    {
+      "path": "DESIGN.md",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "role": "Project design authority"
+    }
+  ],
+  "references": [
+    {
+      "id": "reference-01",
+      "source": "Approved reference",
+      "url": "https://example.com/reference",
+      "traits": [
+        "Editorial hierarchy"
+      ]
+    }
+  ],
+  "status": "draft",
+  "approval": {
+    "status": "pending",
+    "approver": "",
+    "reference": "",
+    "approved_at": "",
+    "task_sha256": ""
+  },
+  "tested_sha": null
+}

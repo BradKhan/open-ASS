@@ -27,3 +27,16 @@ GitHub write access, browser automation, persistent memory, and shell tooling ar
 | Paperclip | Agent coordination | Timeouts, leases, budgets, retries and GitHub reconciliation |
 
 No additional MCP server is started by default. Harness compatibility claims require an actual run on a named version.
+
+
+## Design workflow across harnesses
+
+Every harness follows the same repository contract. The shared authority is AGENTS.md, the project DESIGN.md, docs/design-workflow.md, config/agents.json, and the task/evidence schemas. Harness-specific role files are generated from the same role registry.
+
+- Claude Code: use generated .claude/agents roles and the local read-only MCP. Install the design skill profiles explicitly. The Taste gate is a manually invoked command, not an automatically installed stop hook.
+- Codex: use root AGENTS.md and the project-scoped MCP. Run the same openass design CLI commands from the repository root.
+- Hermes: use the portable Agent Skills entrypoints, MCP and a scoped task handoff. Do not enable global hook auto-consent. Shell execution remains governed by the actual sandbox.
+- ChatGPT or another repository-connected agent: read the same contract and source-of-truth files, then use connected GitHub and browser tools. Cloudflare Browser Rendering can provide remote screenshots for visual inspection, but a screenshot alone is not a Playwright diagnostic or axe result. A connector call is not a local runtime install; do not claim Playwright, Taste, Impeccable, or axe ran unless its actual output is available. If the harness cannot run the pinned local toolchain, hand off the exact preview URL and tested commit to a runner that can.
+- Local CLI or VPS agent: use python3 scripts/openass.py design install-skills, design doctor, design install-runtime, design taste, design capture, and the validators.
+
+The task, source hashes, reference lock, screenshots, browser report, axe report, tested SHA, and GitHub review are the portable handoff. No harness is granted additional authority by a skill or MCP connection. Compatibility is claimed only for a named version that has been tested.

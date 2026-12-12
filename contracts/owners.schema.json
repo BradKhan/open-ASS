@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-ass.dev/contracts/owners.schema.json",
+  "title": "Open ASS authorized repository owners",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "github_logins"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "github_logins": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 39,
+        "pattern": "^[A-Za-z0-9-]+$"
+      }
+    },
+    "delegated_github_logins": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 39,
+        "pattern": "^[A-Za-z0-9-]+$"
+      }
+    }
+  }
+}

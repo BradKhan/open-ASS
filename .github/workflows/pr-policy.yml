@@ -5,12 +5,15 @@ name: pr-policy
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited, ready_for_review]
-  workflow_dispatch:
+  pull_request_review:
+    types: [submitted, dismissed]
 permissions:
   contents: read
+  pull-requests: read
+  issues: read
 jobs:
   pr-risk:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'pull_request_review'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -26,6 +29,8 @@ jobs:
         run: |
           git fetch --no-tags --no-recurse-submodules origin "+refs/pull/${PR_NUMBER}/head:refs/remotes/origin/openass-pr"
       - name: Apply policy from trusted base branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 scripts/pr_gate.py --event "$GITHUB_EVENT_PATH"
       - name: Static framework security baseline from base
         run: python3 scripts/security_baseline.py

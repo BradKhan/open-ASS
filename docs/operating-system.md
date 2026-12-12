@@ -1,55 +1,53 @@
 # Operating Open ASS
 
-Open ASS provides a working **engineering control plane in a GitHub repository**. It is not a coding model, a cloud orchestrator, or a promise that all third-party agents behave identically.
+Open ASS provides a model- and harness-neutral engineering control plane in a GitHub repository. It is not a coding model, cloud orchestrator, or guarantee that third-party agents behave identically.
 
-| Capability | Command | Actually implemented |
-| --- | --- | --- |
-| Diagnostics | `python3 scripts/openass.py doctor` | Checks dependencies, schemas, roles, context, skills, and framework security |
-| Context | `python3 scripts/openass.py context plan implement --working examples/task.json` | Selected in-repository paths and exact SHA-256 hashes |
-| Specialist handoffs | `python3 scripts/openass.py agents plan designer` | Role, stage, capabilities, installed skills and scoped context |
-| Skills | `python3 scripts/openass.py skills install --profile core --profile web` | 17 pinned text instruction bundles, authenticated by Git blob hashes |
-| Read-only MCP | `python3 scripts/openass.py mcp serve` | Stdio server exposing role, context and skill metadata |
-| Git hooks | `python3 scripts/openass.py hooks install` | Explicit opt-in local checks, never sufficient for branch protection |
-| PR policy | `python3 scripts/openass.py pr-check --event event.json` | PR risk declaration and escalation for sensitive files |
-| Security baseline | `python3 scripts/openass.py security` | Framework AST and GitHub workflow checks; not app vulnerability scanning |
-| Application checks | `python3 scripts/openass.py verify` | Runs configured app commands when initialized |
-| PR attestation | `python3 scripts/openass.py attest --repo OWNER/REPO --pr 123` | Independent GitHub API check of head SHA, CI results, current-head human approval |
+| Capability | Command | Implemented boundary |
+|---|---|---|
+| Diagnostics | python3 scripts/openass.py doctor | Core dependencies, schemas, roles, skills, design runtime and security |
+| Design workflow | python3 scripts/openass.py design plan | Research-first workflow and responsibility-based skill routing |
+| Design runtime | python3 scripts/openass.py design doctor | Reports exact Node/npm, Playwright/Chromium, axe, Impeccable, UI/UX Pro Max and Taste availability |
+| Design capture | python3 scripts/openass.py design capture --url http://localhost:3000 --task-id 42 | Five viewport screenshots, browser diagnostics and axe WCAG 2.2 AA report |
+| Design evidence | python3 scripts/openass.py design task-digest --task design/tasks/42.json --issue 42
+python3 scripts/openass.py design validate-task --task design/tasks/42.json --issue 42 --require-approved
+python3 scripts/openass.py design validate-evidence --evidence design/evidence/42.json --require-review | Hashes, screenshot dimensions, viewport coverage, overflow, broken images, serious/critical axe findings and visual review record |
+| Context | python3 scripts/openass.py context plan implement --working examples/task.json | Selected in-repository paths and exact SHA-256 hashes |
+| Specialist handoffs | python3 scripts/openass.py agents plan designer | Role, stage, capabilities, installed skills and scoped context |
+| Skills | python3 scripts/openass.py skills install --profile design-research | Pinned, explicit source bundles; no installation-time execution |
+| Read-only MCP | python3 scripts/openass.py mcp serve | Role, context and skill metadata |
+| Git hooks | python3 scripts/openass.py hooks install | Explicit opt-in local checks; never sufficient for branch protection |
+| PR policy | python3 scripts/openass.py pr-check --event event.json | Risk policy and visual task/evidence checks |
+| Application checks | python3 scripts/openass.py verify | Framework contracts and configured app commands |
 
-## Development cycle
+## Design lifecycle
 
-An issue holds accepted criteria. Classify its risk, prepare scoped agent context, work in an isolated branch, and run the app's actual tests. Submit a PR. A read-only ordinary-PR job runs the PR risk checker from the trusted base commit, fetching the proposed commit **only as Git data**. It inspects risk declarations and sensitive changed paths without executing PR code. Rulesets still have to require this check. Independent review and required checks determine acceptance. The executor does not approve its own work.
+1. Read AGENTS.md, the accepted issue, the project DESIGN.md, source-of-truth files, ADRs, and approved assets.
+2. Research real references and create a reference lock. Select one dominant direction rather than averaging unrelated styles.
+3. Create and commit design/tasks/<issue>.json in draft state with source hashes, scope, constraints, references, and acceptance criteria. Run python3 scripts/openass.py design task-digest --task design/tasks/<issue>.json. The allowlisted owner must comment with the exact returned APPROVE DESIGN TASK <sha256> line on the canonical issue. Record the comment URL, author, timestamp, and digest in the task approval block.
+4. Do not alter digest-bound task content after approval. Validate the approved manifest before production UI implementation.
+5. Implement only the approved scope against the existing design system.
+6. Run critique, domain reviews, Taste, Playwright, and axe where available. Missing tools are recorded as not installed or not run.
+7. Capture at 320, 390, 768, 1024 and 1440 CSS pixels. Fix defects and recapture after the final visual change.
+8. Add the manifest and artifacts under design/evidence/<issue>/. Set tested_sha to the exact implementation commit rendered.
+9. The PR gate verifies that only task/evidence files changed after tested_sha, checks source hashes against that commit, verifies the owner approval comment, and requires a separate approving GitHub reviewer on the current PR head. The approving review must contain VISUAL REVIEW: PASS.
 
-### Hooks
+## Development and PR safety
 
-Opt-in `.githooks/pre-commit` checks framework routing, skill integrity, roles and static security; `pre-push` additionally runs `verify.py`. An existing custom hooks directory is never replaced. Local hooks can be bypassed: GitHub rulesets are the enforcement boundary.
+An issue holds accepted criteria. Classify risk, prepare scoped agent context, work in an isolated branch, and run the application's actual tests. A read-only PR policy job checks metadata and Git data from a trusted base checkout. It does not execute proposed PR code. GitHub rulesets must independently require the checks and human review.
 
-### Scoped, consumable context bundles
+Preview and production deployment are separate. No Worker, production site, DNS, or public asset is changed by a design task unless its accepted scope and approval explicitly authorize it.
 
-Run `python3 scripts/openass.py agents bundle engineer --working examples/task.json --max-bytes 64000` to emit the actual selected UTF-8 context with source hashes as JSON. Include a role-approved, installed skill only when needed: `--include-skill systematic-debugging`. The command fails rather than silently truncating a byte budget. It does not give the model new authority; verify all task files and skill instructions against policy. Avoid logging bundles containing private project material in public CI.
+## Local runtime
 
-### Roles and skills
+design install-runtime uses exact versions from integrations/design-runtime.lock.json. It requires Node/npm to already be installed at the pinned versions, creates a project-local Python environment, installs pinned Playwright and Chromium, and installs npm tools with lifecycle scripts disabled. It does not install global tools or agent hooks.
 
-Nine roles are defined under `config/agents.json`; Claude Code project role files live under `.claude/agents/`. `agents plan` produces a context handoff and marks missing skills; it does not execute agents or grant authorization. The 17 upstream skill packages are opt-in, version-pinned **text**, not full runnable toolchains.
+## Known boundaries
 
-### MCP
+- Browser capture proves only the route and states actually rendered. It does not establish semantic correctness, content truth, security, or production readiness.
+- axe checks do not replace keyboard, screen-reader, cognitive, or human design review.
+- A JSON reviewer field is not independent approval. The PR gate separately checks GitHub's current-head approving review.
+- Local hook settings can be bypassed. GitHub rulesets are the enforcement boundary.
+- A planned skill is not evidence it was loaded or executed.
+- Native Hermes/Codex execution, persistent memory sync, and cross-harness behavioral equivalence require named-version runtime tests.
 
-The built-in stdio server exposes only `openass_context_plan`, `openass_agent_plan` and `openass_skill_profiles`. It has no shell, arbitrary file read, GitHub write or network tool. Host tool permissions still matter. Other MCP services (GitHub, browser, docs, memory) should be connected deliberately with scoped credentials.
-
-### Public repository PR checks
-
-The policy job uses ordinary `pull_request` and checks out the trusted base commit before evaluating PR metadata and changed paths. It has only read access and never executes proposed application code. This avoids the elevated `pull_request_target` event and GitHub's November 2026 event restrictions.
-
-**Important:** the PR author can still edit the proposed workflow definition in their branch. Enforcement needs GitHub rulesets, independent review of workflow changes, and organization-required workflows where available. PR body risk declarations are not equivalent to owner approval.
-
-### GitHub owner actions
-
-Set **Template repository** on. Add appropriate topics. Set a default-branch ruleset to require `template-contracts` and `pr-risk` plus application checks, at least one authorized independent reviewer, review dismissal on updates, and restricted bypass/force-push rights. This configuration cannot be imposed by a copied repository or the current GitHub connector.
-
-### Known gaps that cannot be papered over
-
-- GitHub risk declaration checks can inspect filenames and PR text; human assessment is needed for behavioral risk. Branch protection must enforce actual reviews.
-- The attest tool queries GitHub; semantic correctness, browser acceptance, security and deployment still require real tests and authorized reviewers.
-- Installed skill instructions may need separately installed executables. Their text is untrusted data until vetted.
-- Native Hermes/Codex execution, Paperclip orchestration, memory sync and comparative performance claims need real runtime evidence. See `docs/benchmarks.md`.
-
-Do not claim the template's self-test verifies downstream application behavior.
+Do not claim template self-tests verify downstream application behavior.

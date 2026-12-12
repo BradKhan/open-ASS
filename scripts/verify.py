@@ -24,19 +24,23 @@ def verify_contracts():
     except ImportError as exc:
         raise RuntimeError('Install requirements-dev.txt') from exc
     required = ['AGENTS.md','PROJECT.md','ARCHITECTURE.md','POLICY.md',
-                'sops/fast.md','sops/standard.md','sops/critical.md',
+                'sops/fast.md','sops/standard.md','sops/critical.md','config/owners.json',
                 '.github/PULL_REQUEST_TEMPLATE.md','docs/architecture.md']
     for item in required:
         file = ROOT / item
         if not file.is_file() or not file.read_text().strip():
             fail('Required file missing or empty: '+item)
-    for kind in ('task','evidence'):
+    for kind in ('task','evidence','design-task','design-evidence','owners'):
         schema = json.loads((ROOT/'contracts'/f'{kind}.schema.json').read_text())
         fixture = json.loads((ROOT/'examples'/f'{kind}.json').read_text())
         jsonschema.Draft202012Validator.check_schema(schema)
         jsonschema.validate(fixture,schema,format_checker=jsonschema.FormatChecker())
+        if kind == 'owners':
+            owner_config=json.loads((ROOT/'config/owners.json').read_text())
+            jsonschema.validate(owner_config,schema,format_checker=jsonschema.FormatChecker())
     run([sys.executable, 'scripts/context.py', 'check'], 'ICM context routing')
     run([sys.executable, 'scripts/skills.py', 'check'], 'pinned skill catalog')
+    run([sys.executable, 'scripts/design.py', 'check'], 'design workflow contracts and runtime lock')
     run([sys.executable, 'scripts/release_policy.py'], 'release policy and workflow check contract')
     run([sys.executable, 'scripts/agents.py', 'check'], 'specialist role registry')
     run([sys.executable, 'scripts/role_sync.py', 'check'], 'generated specialist roles')

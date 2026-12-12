@@ -1,69 +1,71 @@
-# Skills and profiles
+# Skills and design toolchains
 
-Open ASS ships with two native skills: [task-contract](../.agents/skills/task-contract/SKILL.md) and [verification-review](../.agents/skills/verification-review/SKILL.md). External skill packages are **opt-in**, version-pinned, and installed as instruction files plus text references. The template never executes downloaded scripts.
+Open ASS installs third-party Agent Skills as pinned source bundles. A bundle may contain instructions, references, structured data, reviewed runtime source, and explicitly selected image assets. Every file is Git-blob and SHA-256 verified, installed as non-executable data, and recorded with its source path, pinned commit, mode, and bundle scope. The Taste bundle includes its full pinned skill tree, including its reference library, checkers, generators, templates, component data, SVG icons, and approved local image assets.
 
-## Curated profiles
+## Design profiles
 
-| Profile | Selected capabilities |
-| --- | --- |
-| `core` | Superpowers debugging, TDD, worktrees and verification; Sentry bug-finding and PR iteration |
-| `web` | Taste, Impeccable, Vercel Web Interface Guidelines and React best practices, Anthropic frontend design, Playwright CLI skill |
-| `security` | Sentry security, GitHub Actions security, and skill-scanner |
-| `writing` | Humanizer |
-| `authoring` | Anthropic Skill Creator |
+| Profile | Purpose |
+|---|---|
+| design-research | Refero reference research and UI/UX Pro Max searchable design intelligence |
+| design-build | Anthropic Frontend Design, Taste implementation/checking, and Vercel React/Next.js performance guidance |
+| design-critique | Impeccable critique and Better Interface review |
+| design-domain-review | Separate accessibility, layout, writing, typography, color, UI, motion and viewport reviews |
+| design-motion | Emil design engineering, choreography, and motion review |
+| design-qa | Vercel Web Design Guidelines and Playwright browser verification |
 
-**Core installation is optional:** Open ASS's GitHub contracts, SOPs, ICM routing, and verification work without installing any third-party skill. The catalog identifies available skill instruction packages; installing one does not install its executable dependencies, framework plugins, CLIs, or paid services.
+Install the design profiles together:
 
-## Commands
+    python3 scripts/openass.py design install-skills
 
-```bash
-python3 scripts/skills.py list
-python3 scripts/skills.py plan --profile core --profile web
-python3 scripts/skills.py install --profile core --profile web
-python3 scripts/skills.py check
-python3 scripts/skills.py audit
-```
+The source bundles are opt-in. They are not automatically concatenated into model context, and downloaded scripts are never executed during installation.
 
-To limit context and downloads, install just one: `python3 scripts/skills.py install --skill impeccable`. Multiple `--profile` and `--skill` flags are supported. No external installer is invoked.
+## Runtime setup
 
-Packages are written under `.agents/skills/<skill-name>/` with a `.open-ass-source.json` provenance manifest recording every installed file's SHA-256. Existing managed or unmanaged directories are never silently overwritten. To change a version, audit and remove the old managed directory yourself, update the pinned catalog after review, and reinstall. `check` verifies the registry and installed snapshots without network access. `plan` also works offline.
+The separately pinned runtime includes Node/npm, Impeccable CLI, UI/UX Pro Max CLI, Python Playwright, Chromium, and axe-core.
 
-The installer fetches the GitHub source tree at an exact commit SHA, downloads only non-executable Markdown and other approved text formats, and verifies each file against its Git blob SHA before writing it. Symlinks, scripts, binaries, and executables are excluded. A failed download should leave the requested skill uninstalled. Downloaded instructions must still be treated as **untrusted content** and reviewed before allowing agents to use them.
+    python3 scripts/openass.py design doctor
+    python3 scripts/openass.py design install-runtime
+    python3 scripts/openass.py design doctor
 
-## Which skill runs when?
+The runtime installer requires the exact Node/npm versions in integrations/design-runtime.lock.json. It installs npm packages with --ignore-scripts, creates a project-local Python virtual environment, installs the pinned Playwright version, and installs Chromium. It does not install Node globally or run skill-provided scripts.
 
-- **Specification or planning:** Use [Spec Kit](https://github.com/github/spec-kit) for substantial features. Don't run Superpowers brainstorming or planning again after accepting a Spec Kit plan.
-- **Implementation:** Use Superpowers TDD/debugging/worktrees and `verification-before-completion`, when applicable.
-- **UI/UX:** Start with Taste for landing pages or design direction, then Impeccable for bounded critique and polish. Use Vercel guidelines for accessibility/usability and React best practices for React/Next.js code. Run actual browser tests separately.
-- **Security:** Use reviewed Sentry skills plus actual static analyzers. A skill's opinion is not a security certificate.
-- **Copy and technical writing:** Humanizer is a *revision* skill, not a source of facts.
-- **Skill authoring:** Skill Creator helps refine and evaluate skills; executable evaluation helpers from upstream are **not** installed by the text-only installer.
+## Running the design tools
 
-Skills are selected per task via [ICM](context-methodology.md), not concatenated into every model context. This avoids conflicting instructions and unnecessary tokens.
+    python3 scripts/openass.py design plan
+    python3 scripts/openass.py design doctor
+    python3 scripts/openass.py design taste --target http://localhost:3000 --arm --kind software --category "your product" --primary "Talk to us"
+    python3 scripts/openass.py design taste --target http://localhost:3000
+    python3 scripts/openass.py design tool impeccable --help
+    python3 scripts/openass.py design tool uipro --help
+    python3 scripts/openass.py design tool playwright-cli --help
+    python3 scripts/openass.py design references fetch
+    python3 scripts/openass.py design validate-task --task design/tasks/42.json --issue 42 --require-approved
+    python3 scripts/openass.py design capture --url https://preview.example --task-id 42
+    python3 scripts/openass.py design validate-evidence --evidence design/evidence/42.json --require-review
 
-## Known limitations
+Taste's finish gate is invoked manually. Open ASS does not install Claude, Codex, Hermes, shell, or Git hooks on the user's behalf. Its local state remains in ignored .taste-skill/ directories. Create and approve the task manifest before implementation or capture. The capture command requires that approved task and writes an evidence manifest at design/evidence/<issue>.json plus artifacts under design/evidence/<issue>/. Refero's live MCP is a separate connection. The official Vercel Web Design Guidelines skill bundles its pinned command snapshot, so review works offline. Vercel React Best Practices includes its complete REFERENCE.md and rule set.
 
-- **Impeccable** includes commands and asset-producing features in its full upstream package. This installer provides only its text instructions and text references; capabilities requiring excluded executables need separately reviewed installation.
-- **Vercel Web Interface Guidelines** instruct the agent to fetch a latest-version external document at task time. That content is *not covered* by the pinned skill revision. Treat runtime fetches as untrusted and separately pin or review the guideline content where reproducibility matters.
-- **Playwright CLI** still requires its own executable setup and browser installation. An installed SKILL.md cannot substitute for browser automation.
-- **Anthropic Skill Creator** similarly references evaluation scripts that are excluded from the instruction-only installation.
-- Compatibility with any specific agent harness is **not yet verified end-to-end**. Keep failed installs and runtime incompatibilities visible and submit reproductions as GitHub issues.
-- Runtime enforcement of agent permissions, network restrictions, and tool capabilities belongs to the harness/sandbox. Repository prose alone does not enforce isolation.
+## GitHub API access
 
-Catalog details (including upstream links and exact commits) are in [integrations/skills.lock.json](../integrations/skills.lock.json). Licensing varies across projects; consult upstream before redistributing source material.
+The installer uses the Git Trees API to resolve pinned bundle globs, then downloads each selected file from a raw Git host and verifies its Git blob SHA. Set `GITHUB_TOKEN` (read-only repository contents scope) or `GH_TOKEN` when running against many upstream repositories to avoid unauthenticated GitHub API rate limits. The token is sent only to `api.github.com`, never to raw content hosts. GitHub Actions passes its read-only job token to the pinned-source smoke test. A token is optional for local use while the public API rate limit is available.
 
-## Adding a skill
+## Cross-harness metadata
 
-Document the source, exact upstream commit SHA, install path, license, task scope, and why it improves on the existing profile. Audit the instruction bundle for credential requests, policy overrides, hidden fetches, or executable steps. Then add a representative test/evaluation and submit a focused PR. Avoid importing alternative planning frameworks that replicate the same phase.
+Upstream skills are preserved byte-for-byte with their original commit, Git blob, and local SHA-256 receipts. Some upstream projects include harness-specific frontmatter extensions such as Claude Code `hooks` or `disable-model-invocation`. These fields are retained in the source snapshot and are not treated as portable Agent Skills metadata.
 
-## Runtime use
+The universal workflow does not depend on those hooks. Open ASS provides its own CLI, task contracts, browser evidence, and acceptance gates for other harnesses. CI validates a temporary portable projection with only the known harness-specific keys omitted; it never edits or normalizes the installed upstream source.
 
-A skill being pinned and installed does not mean a coding agent used it. Run `python3 scripts/agents.py plan designer` or inspect `openass_agent_plan` via MCP to see the role's intended skill selection and which instruction entrypoints are actually installed. The current router does not automatically execute any tool or agent. See [operating system](operating-system.md) and [harness integration](harnesses.md).
+## Security and provenance
 
-## License preservation
+- The catalog pins full upstream Git commit SHAs.
+- Every selected file is checked against its upstream Git blob SHA before installation.
+- Local manifests record SHA-256, source path, Git blob SHA, source mode, and the exact include scope.
+- Symlinks, unsafe paths, unsupported files, and oversized bundles are rejected.
+- Runtime source and media assets are installed with ordinary non-executable permissions, even when their upstream Git mode is executable. PNG, JPEG, and WebP are the only opaque binary asset types; all other selected files must be UTF-8 text.
+- Each skill is bounded to 2,200 files, 8 MB per file, and 48 MB total. Downloads are bounded to four concurrent workers; installation never executes downloaded content.
+- Scripts are installed as data. They are only executed later through an explicit tool command, after source review and runtime installation.
+- Runtime package installation disables npm lifecycle scripts. Node/npm are not installed automatically.
+- Vercel Web Design Guidelines and Vercel React Best Practices are pinned from the official vercel-labs/agent-skills repository. The guidelines bundle includes the exact offline command snapshot and the upstream README that declares MIT; the React bundle includes REFERENCE.md and all rule files. Both are installed as non-executable, hash-verified data.
+- A listed, installed, or planned skill is not proof it was used. Runtime doctor output and actual command results are the evidence.
 
-The installer now includes upstream top-level LICENSE, COPYING, and NOTICE files alongside pinned text instructions, where supplied. This matters for skill-specific licenses such as Anthropic's Apache-2.0 notices and Sentry's security review derived from OWASP CC BY-SA 4.0 reference material. Upstream sources without a clear license must be reviewed before redistribution; the Open ASS MIT license does not relicense third-party skills. The external `skills-ref` reference validator also runs after the CI smoke install.
-
-## Known nonportable upstream extension
-
-The Sentry `iterate-pr` skill uses `disable-model-invocation` in YAML frontmatter. This is a Claude-specific extension and is rejected by the reference portable Agent Skills validator. Open ASS preserves the pinned upstream file and documents the exception; it does **not** claim strict cross-harness compatibility for this skill. The CI validator permits this exact known deviation and rejects other unexpected violations. There is no silent rewriting of upstream instructions.
+The catalog and source revisions are in integrations/skills.lock.json. Runtime versions are in integrations/design-runtime.lock.json.

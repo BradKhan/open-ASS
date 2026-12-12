@@ -23,9 +23,10 @@
         "test-driven-development",
         "systematic-debugging",
         "using-git-worktrees",
-        "verification-before-completion"
+        "verification-before-completion",
+        "vercel-react-best-practices"
       ],
-      "purpose": "Implement an approved task in an isolated branch with reproducible tests.",
+      "purpose": "Implement an approved task in an isolated branch with reproducible tests and stack-specific performance practices.",
       "handoff": "PR, head SHA, test commands and results."
     },
     "designer": {
@@ -33,9 +34,8 @@
       "mode": "write-branch",
       "skills": [
         "design-taste-frontend",
-        "impeccable",
-        "web-design-guidelines",
-        "frontend-design"
+        "emil-design-eng",
+        "choreograph"
       ],
       "purpose": "Build and critique product UI with deliberate design and accessibility.",
       "handoff": "UI changes and screenshots or explicit unverified visual checks."
@@ -44,6 +44,7 @@
       "stage": "implement",
       "mode": "write-branch",
       "skills": [
+        "better-writing",
         "humanizer"
       ],
       "purpose": "Edit interface copy and documentation while preserving facts and voice.",
@@ -87,6 +88,84 @@
       ],
       "purpose": "Verify approved release eligibility and rollback readiness; cannot deploy autonomously.",
       "handoff": "Release checklist and approval blockers."
+    },
+    "design-researcher": {
+      "stage": "research",
+      "mode": "read",
+      "skills": [
+        "refero-design",
+        "ui-ux-pro-max"
+      ],
+      "purpose": "Research visual references, interaction patterns and relevant design intelligence without changing approved project decisions.",
+      "handoff": "Source-verified reference lock, comparison and concise synthesis."
+    },
+    "design-director": {
+      "stage": "specify",
+      "mode": "read",
+      "skills": [
+        "frontend-design"
+      ],
+      "purpose": "Translate approved intent and source-verified research into one coherent visual direction, specimen and acceptance criteria.",
+      "handoff": "Approved visual thesis, specimen board, design decisions and unresolved questions."
+    },
+    "design-engineer": {
+      "stage": "implement",
+      "mode": "write-branch",
+      "skills": [
+        "design-taste-frontend",
+        "vercel-react-best-practices"
+      ],
+      "purpose": "Implement only the approved visual scope using canonical project tokens, components, responsive behavior and stack-specific performance practices.",
+      "handoff": "Scoped implementation, Taste gate results, exact tested SHA and known limitations."
+    },
+    "design-critic": {
+      "stage": "verify",
+      "mode": "read",
+      "skills": [
+        "impeccable",
+        "better-interface"
+      ],
+      "purpose": "Critique the rendered interface against the approved design contract and identify systemic visual defects.",
+      "handoff": "Ranked file-specific findings with screenshots and proposed root-cause corrections."
+    },
+    "design-domain-reviewer": {
+      "stage": "verify",
+      "mode": "read",
+      "skills": [
+        "better-accessibility",
+        "better-layout",
+        "better-writing",
+        "better-typography",
+        "better-colors",
+        "better-ui",
+        "better-motion",
+        "viewport-audit"
+      ],
+      "purpose": "Perform separate accessibility, layout, writing, typography, color, UI, motion and viewport reviews.",
+      "handoff": "Domain-by-domain findings, severity, viewport and verification evidence."
+    },
+    "design-motion": {
+      "stage": "implement",
+      "mode": "write-branch",
+      "skills": [
+        "emil-design-eng",
+        "choreograph",
+        "animation-performance",
+        "review-animations",
+        "animation-vocabulary"
+      ],
+      "purpose": "Implement and refine purposeful interaction and motion while preserving the project's motion and reduced-motion contracts.",
+      "handoff": "Motion inventory, interaction states, performance notes and reduced-motion verification."
+    },
+    "design-qa": {
+      "stage": "verify",
+      "mode": "read",
+      "skills": [
+        "web-design-guidelines",
+        "playwright-cli"
+      ],
+      "purpose": "Run technical interface audits and inspect browser evidence without changing implementation.",
+      "handoff": "Exact-head browser evidence, WCAG 2.2 AA findings, technical audit and missing coverage."
     }
   }
 }

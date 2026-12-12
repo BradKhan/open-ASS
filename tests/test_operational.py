@@ -64,7 +64,7 @@ class RoleTests(unittest.TestCase):
 
     def test_context_bundle_requires_installed_skill(self):
         with self.assertRaisesRegex(agents.AgentError, "not installed"):
-            agents.bundle("designer", include_skills=["impeccable"])
+            agents.bundle("design-critic", include_skills=["impeccable"])
 
     def test_unknown_role_rejected(self):
         with self.assertRaises(agents.AgentError):

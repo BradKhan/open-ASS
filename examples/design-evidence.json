@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "task_id": "42",
+  "head_sha": "0000000000000000000000000000000000000000",
+  "test_exit": 1,
+  "source_url": "https://example.com/preview",
+  "viewports": [
+    320,
+    390,
+    768,
+    1024,
+    1440
+  ],
+  "artifacts": [
+    {
+      "kind": "browser",
+      "path": "design/evidence/42/browser.json",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "kind": "accessibility",
+      "path": "design/evidence/42/accessibility.json",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "kind": "screenshot",
+      "path": "design/evidence/42/viewport-320.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "viewport": 320,
+      "width": 320,
+      "height": 1100,
+      "viewport_height": 844
+    },
+    {
+      "kind": "screenshot",
+      "path": "design/evidence/42/viewport-390.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "viewport": 390,
+      "width": 390,
+      "height": 1100,
+      "viewport_height": 844
+    },
+    {
+      "kind": "screenshot",
+      "path": "design/evidence/42/viewport-768.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "viewport": 768,
+      "width": 768,
+      "height": 1100,
+      "viewport_height": 1024
+    },
+    {
+      "kind": "screenshot",
+      "path": "design/evidence/42/viewport-1024.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "viewport": 1024,
+      "width": 1024,
+      "height": 1100,
+      "viewport_height": 768
+    },
+    {
+      "kind": "screenshot",
+      "path": "design/evidence/42/viewport-1440.png",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "viewport": 1440,
+      "width": 1440,
+      "height": 1100,
+      "viewport_height": 900
+    }
+  ],
+  "review": {
+    "reviewed": false,
+    "reviewer": "",
+    "reviewed_sha": "",
+    "verdict": "pending",
+    "reference_match": "not-reviewed",
+    "notes": "Awaiting independent visual review."
+  }
+}
