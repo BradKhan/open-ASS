@@ -195,19 +195,27 @@
     },
     {
       "id": "web-design-guidelines",
-      "source": "BradKhan/open-ASS",
-      "revision": "198a26e80eaad27750123681c6e4e075abbf68bb",
-      "directory": ".agents/skills/web-design-guidelines",
-      "license": "MIT (project-authored adapter)",
-      "description": "Portable adapter to pinned Vercel web-interface guidance; upstream source is reference-only",
+      "source": "vercel-labs/agent-skills",
+      "revision": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "directory": "skills/web-design-guidelines",
+      "license": "MIT (declared in upstream README)",
+      "description": "Official Vercel Web Interface Guidelines review skill with bundled, pinned offline rules",
       "bundle": {
         "sources": [
           {
-            "directory": ".agents/skills/web-design-guidelines",
+            "directory": "skills/web-design-guidelines",
             "include": [
-              "SKILL.md"
+              "SKILL.md",
+              "references/**"
             ],
             "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "README.md"
+            ],
+            "destination": "upstream"
           }
         ]
       }
@@ -215,10 +223,32 @@
     {
       "id": "vercel-react-best-practices",
       "source": "vercel-labs/agent-skills",
-      "revision": "063bee94c3f4df8453406c830b0a7df0f2860278",
+      "revision": "18e8440f8e9eebe072fe1617bf19af957e942a97",
       "directory": "skills/react-best-practices",
-      "license": "MIT (skill metadata)",
-      "description": "React and Next.js performance"
+      "license": "MIT (declared in upstream README)",
+      "description": "React and Next.js performance",
+      "bundle": {
+        "sources": [
+          {
+            "directory": "skills/react-best-practices",
+            "include": [
+              "SKILL.md",
+              "REFERENCE.md",
+              "README.md",
+              "metadata.json",
+              "rules/**"
+            ],
+            "destination": "."
+          },
+          {
+            "directory": ".",
+            "include": [
+              "README.md"
+            ],
+            "destination": "upstream"
+          }
+        ]
+      }
     },
     {
       "id": "frontend-design",
